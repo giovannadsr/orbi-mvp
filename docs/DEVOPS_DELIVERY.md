@@ -37,11 +37,12 @@ Risco global médio; workflows ativos e dependências externas têm gates adicio
 - Branch local `devops/integration-delivery` criada após liberação do sandbox para escrever a ref em `.git`. Worktree separada não foi criada porque não está dentro das raízes graváveis.
 - .NET SDK `10.0.400` confirmado. Docker Engine indisponível: pipe `dockerDesktopLinuxEngine` ausente.
 - CodeQL foi configurado sem etapa de compilação/autobuild; análise C# precisa da etapa `github/codeql-action/autobuild@v3` entre init e analyze.
-- Health check existente usa apenas `AddHealthChecks()` vazio e não verifica o banco.
-- `ProgressService.UpdateAsync` aceita valores fora de `ProgressStatus` sem validação; regressão ainda precisa ser demonstrada.
+- No baseline, o health check usava apenas `AddHealthChecks()` vazio; a proposta agora consulta a conexão ao banco.
+- No baseline, `ProgressService.UpdateAsync` aceitava valores fora de `ProgressStatus`; `fa59db2` adicionou a validação e resposta 400. A regressão ainda não foi executada.
 - Foundation atual: `4f1ead89d350937e89bf408089f5b813b0e7ae66`. Adoção aguarda aprovação humana exigida pelo quickstart da Foundation.
+- Spec Kit não foi instalado: a Foundation já oferece templates de especificação/aceitação/issue e mecanismos próprios de tarefas e handoff; outra metodologia duplicaria planejamento e acompanhamento.
 - Não há `.nupkg`, `project.assets.json`, `packages.lock.json` ou cache NuGet no clone. O `sfw` Free instalado não cobre NuGet (o suporte é npm/yarn/pnpm, pip/uv e Cargo; NuGet exige Socket Enterprise). O operador confirmou que não há firewall/mirror aprovado e pediu para não contornar. Restore, build e testes locais bloqueados até avaliação de alternativa controlada.
-- NuGet Audit nativo do SDK .NET 10 configurado para consultar dependências diretas/transitivas e falhar se o feed de auditoria estiver indisponível ou houver qualquer alerta NU1901–NU1904/NU1905. A validação hospedada ainda não foi executada.
+- NuGet Audit nativo do SDK .NET 10 configurado para consultar dependências diretas/transitivas e falhar se o feed de auditoria estiver indisponível ou houver qualquer alerta NU1900–NU1905. A validação hospedada ainda não foi executada.
 - Workflows editados são propostas locais. Antes de ativá-los, o repositório consumidor precisa de controle não contornável que vincule aprovação de dependências ao conjunto exato de arquivos da revisão; a auditoria do NuGet não substitui um firewall de pacotes.
 - Antes de usar publicação, configure revisão/CI obrigatórios para `main` e proteção para tags `v*`; esses controles externos não foram conferidos nem alterados.
 - CodeGraph não tem `graphify-out/graph.json` neste clone; não gerar estado de ferramenta no produto sem necessidade.
@@ -56,6 +57,22 @@ Risco global médio; workflows ativos e dependências externas têm gates adicio
 - O resumo do CI base também registrou aviso de depreciação do Node 20 para checkout/setup-dotnet/upload-artifact; a atualização dessas Actions fica para revisão de dependências, sem atualizar versões nesta rodada.
 - Mudanças de Compose, Dockerfile, health, workflows, NuGet Audit e README estão implementadas como propostas locais; ainda exigem revisão e verificações.
 - Workflows de CI, CodeQL e publicação continuam propostas locais; nenhuma execução ou publicação ocorreu.
+
+## Estado dos critérios nesta rodada
+
+| ID | Estado | Evidência/limitação |
+| --- | --- | --- |
+| AC-01 | Parcial | Endpoints e Compose documentados; configuração Compose foi parseada, mas Docker Engine impediu executar API/PostgreSQL. |
+| AC-02 | Parcial | Branch e commits locais existem; sem push, PR ou revisão/colaboração hospedada. |
+| AC-03 | Preparado | Workflow proposto; sem execução hospedada nova. A CI verde base em `50954a3` não valida o diff atual. |
+| AC-04 | Pendente | Seis testes existentes mais um teste de regressão no código; restore local, falha real e recuperação do Actions não executados. Commits estão separados para retomada. |
+| AC-05 | Pendente | Workflow de publicação versionada proposto; GHCR não publicado/demonstrado nesta rodada. |
+| AC-06 | Preparado | Compose usa imagem configurável e README descreve update/rollback; nenhuma imagem publicada disponível foi verificada. |
+| AC-07 | Parcial | Senha e nome da imagem vêm de `.env`; `docker compose config --quiet` passou com valor sintético. Sem execução de container. |
+| AC-08 | Parcial | NuGet Audit, CodeQL e permissões estão configurados como proposta; nada executado nesta branch. Varredura local de padrões de credencial não encontrou correspondências. |
+| AC-09 | Preparado | Endpoint testa conexão ao PostgreSQL e imagem tem health check; não foi possível observar healthy/unhealthy no Engine. |
+| AC-10 | Parcial | README contém links verificáveis para CI verde e CodeQL falho no commit base; falta evidência hospedada das mudanças atuais e da publicação. |
+| AC-11 | Concluído | Inventário para PDF e apresentação está neste documento e no README. |
 
 ## Evidências acadêmicas a coletar
 
