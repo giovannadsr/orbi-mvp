@@ -9,13 +9,36 @@ permissions:
   packages: write
 
 jobs:
-  publish:
+  verify:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@v4
-      - name: Login no GitHub Container Registry
-        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
-      - name: Construir e publicar imagem
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Restaurar dependências
+        run: dotnet restore tests/Orbi.Tests/Orbi.Tests.csproj
+      - name: Verificar vulnerabilidades NuGet
+        run: dotnet list tests/Orbi.Tests/Orbi.Tests.csproj package --vulnerable --include-transitive
+      - name: Compilar e testar
+        run: dotnet test tests/Orbi.Tests/Orbi.Tests.csproj --configuration Release --no-restore
+
+  publish:
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Autenticar no GitHub Container Registry
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_ACTOR: ${{ github.actor }}
+        run: echo "$GH_TOKEN" | docker login ghcr.io -u "$GH_ACTOR" --password-stdin
+      - name: Construir e publicar imagem versionada
         run: |
           IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}/orbi-api
           docker build -t "$IMAGE:${GITHUB_REF_NAME}" -t "$IMAGE:latest" .

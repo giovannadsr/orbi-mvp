@@ -33,21 +33,48 @@ orbi/
 
 A organização foi mantida intencionalmente pequena: Controllers recebem as requisições, Services aplicam regras simples, Models representam os dados e OrbiDbContext conversa com o PostgreSQL.
 
-## Executar localmente
+## Executar com Docker Compose
 
-Requisitos: .NET 10 SDK e Docker Desktop.
+Requisitos: Docker Engine com Docker Compose v2. O Compose usa a imagem publicada e não compila o código localmente.
 
-1. Copie `.env.example` para `.env` e altere a senha.
-2. Na pasta raiz, execute:
+1. Copie `.env.example` para `.env` e defina uma senha sintética forte em `POSTGRES_PASSWORD`:
 
-```bash
-docker compose up --build
+```powershell
+Copy-Item .env.example .env
 ```
 
-3. A API ficará disponível em `http://localhost:8080`.
-4. Verifique `http://localhost:8080/health`.
+2. Baixe a imagem e inicie os serviços:
 
-O Swagger é habilitado no ambiente Development. Para abrir a interface Swagger localmente, execute a API pelo perfil Development com `dotnet run` e consulte `/swagger`.
+```bash
+docker compose pull
+docker compose up -d --no-build --wait
+```
+
+3. A API ficará disponível em `http://localhost:8080`; Swagger em `/swagger`.
+4. Consulte `http://localhost:8080/health`. A resposta `200` indica que a API alcançou o PostgreSQL; falha de conexão retorna `503` e registra a causa nos logs da API.
+
+O pacote GHCR precisa estar público para `docker compose pull` sem login. Para pacote privado, autentique no GHCR antes de baixar usando um token de leitura guardado fora do repositório. Nunca inclua o token em `.env` ou no histórico do terminal.
+
+Para executar uma imagem construída localmente, use `docker build -t orbi-api:dev .`, defina `ORBI_IMAGE=orbi-api:dev` no `.env` e execute `docker compose up -d --no-build`. `.dockerignore` limita o contexto Docker aos arquivos da API.
+
+### Indisponibilidade controlada do PostgreSQL
+
+Com os serviços em execução, pare somente o banco. O readiness da API deve retornar `503`, o container da API deve ficar `unhealthy` e o log deve identificar a indisponibilidade do PostgreSQL:
+
+```bash
+docker compose stop database
+curl -i http://localhost:8080/health
+docker compose ps
+docker compose logs api database
+```
+
+Restaure o banco e acompanhe a recuperação:
+
+```bash
+docker compose start database
+docker compose ps --wait
+curl -i http://localhost:8080/health
+```
 
 ## Endpoints
 
@@ -79,38 +106,40 @@ Exemplo de atualização de progresso:
 ```json
 {
   "courseId": "COLE-AQUI-O-ID-DO-CONTEUDO",
-  "status": "InProgress"
+  "status": 1
 }
 ```
 
+Os valores de status são `0` (não iniciado), `1` (em andamento) e `2` (concluído). Valores numéricos fora desse conjunto recebem `400 Bad Request`.
+
 ## Testes
 
-Execute:
+Execute em uma máquina autorizada com acesso controlado ao NuGet:
 
 ```bash
 dotnet test tests/Orbi.Tests/Orbi.Tests.csproj
 ```
 
-A suíte inicial contém seis testes de regras de negócio do cadastro, consulta, atualização e exclusão de conteúdos.
+A suíte cobre regras de negócio de cursos e validação do status de progresso. O relatório do comando mostra a contagem efetivamente executada.
 
 ## CI, artefato e segurança
 
-O workflow `ci.yml` é executado em push e pull request. Ele restaura dependências, compila, executa testes, publica o resultado da aplicação como artefato e constrói uma imagem Docker.
+O workflow `ci.yml` é executado em push e pull request. Ele restaura dependências com a auditoria NuGet do SDK, falha quando o feed de auditoria não responde ou há alerta conhecido em dependências diretas/transitivas, compila, executa testes, publica o resultado da aplicação como artefato e constrói uma imagem Docker identificada pelo SHA do commit.
 
-O workflow `codeql.yml` executa análise estática de segurança no código C#.
+O workflow `codeql.yml` prepara e compila o projeto C# antes da análise CodeQL. O workflow `publish.yml` testa a revisão da tag e só então publica a imagem versionada no GitHub Container Registry (GHCR), com permissões de escrita limitadas ao job de publicação.
 
-O workflow `publish.yml` publica a imagem no GitHub Container Registry quando uma tag `v*` é enviada. A autenticação utiliza o `GITHUB_TOKEN` fornecido pelo GitHub Actions; não coloque tokens no código.
+NuGet alerta sobre dependências vulneráveis durante a restauração. O CodeQL analisa o código-fonte. `.env` é ignorado pelo Git e a configuração de banco é injetada pelo Compose; use somente valores sintéticos nesta demonstração.
 
 ## Entrega e rollback
 
-A implantação demonstrável pode ser feita localmente com Docker Compose. Para gerar uma versão:
+Após revisão e aprovação do PR, crie uma tag de versão e envie-a para disparar a publicação:
 
 ```bash
 git tag v1.0.0
 git push origin v1.0.0
 ```
 
-A imagem publicada recebe a tag da versão. Para voltar, execute a imagem de uma tag anterior, por exemplo `v1.0.0`, em vez da mais recente. Em ambiente local, `docker compose down` e a execução da versão anterior permitem demonstrar a reversão.
+A imagem recebe a tag da versão e `latest`. Para implantar sem build local, defina `ORBI_IMAGE=ghcr.io/marcos314159/orbi-mvp/orbi-api:v1.0.0` no `.env` e execute `docker compose pull` seguido de `docker compose up -d --no-build`. Para atualizar ou reverter, troque `ORBI_IMAGE` pela tag desejada, baixe a imagem e recrie o serviço com os mesmos comandos. O volume `orbi_data` preserva os dados do PostgreSQL. Como o MVP usa `EnsureCreated`, mudanças incompatíveis de esquema exigem planejamento antes de reutilizar dados em outra versão.
 
 ## Estratégia Git
 
@@ -123,13 +152,28 @@ Utilizar GitHub Flow:
 5. O outro integrante revisa e executa os testes.
 6. Integrar somente após aprovação e CI verde.
 
+Antes de habilitar a entrega, configure `main` para exigir Pull Request, revisão e CI verde; proteja tags `v*` contra movimentação/exclusão e limite quem pode criá-las. As regras são configurações do repositório e precisam ser verificadas pelos responsáveis.
+
 Cada integrante deve produzir evidências reais de sua participação: commits, branches, revisões e Pull Requests.
 
 ## Demonstração de falha real no CI
 
-Para registrar a evidência exigida pelo trabalho, em uma branch temporária altere uma expectativa de um teste para um valor incorreto. Abra um Pull Request e confirme que o job de testes falha. Depois, corrija a expectativa, envie novo commit e mostre a execução verde.
+A demonstração planejada usa um teste de regressão para status de progresso inválido e mantém o teste que falha e a correção em commits separados. No GitHub, abra um PR apontando para o commit de regressão e registre o job vermelho; em seguida, atualize o PR com o commit corretivo e registre a execução verde. Não altere uma expectativa sem relação com defeito real.
 
-Não mantenha a alteração proposital no código final. A falha deve ser verdadeira, controlada e explicada na apresentação.
+Não mantenha defeito no código final. A demonstração hospedada depende do push do branch e da abertura/atualização do PR.
+
+## Evidências para o PDF e apresentação
+
+As URLs abaixo identificam as áreas reais do repositório. Capture resultados após executar os workflows; a existência de um workflow não prova uma execução.
+
+- [GitHub Actions](https://github.com/marcos314159/orbi-mvp/actions): capturar a falha de regressão e a execução corrigida verde, incluindo jobs de teste, artefato, CodeQL e Docker.
+- [CI verde no commit base `50954a3`](https://github.com/marcos314159/orbi-mvp/actions/runs/47690316549): execução preexistente de CI com artefato; não valida estas alterações locais.
+- [CodeQL falhou no commit base `50954a3`](https://github.com/marcos314159/orbi-mvp/actions/runs/47690316472): evidência do problema anterior à inclusão do autobuild.
+- [Workflows versionados](https://github.com/marcos314159/orbi-mvp/tree/main/.github/workflows): mostrar CI, CodeQL e publicação por tag.
+- [Pacotes do repositório](https://github.com/marcos314159/orbi-mvp/packages): capturar a versão e o digest realmente publicados no GHCR.
+- PR e commits: registrar link do PR, commit de teste, commit corretivo, revisão do outro integrante e autoria dos participantes.
+- Demonstração: capturar endpoints REST, Compose healthy/unhealthy/healthy, logs de indisponibilidade e execução/rollback entre tags.
+- Apresentação: incluir arquitetura API/PostgreSQL, GitHub Flow, fluxo CI/CD, controles de segurança e limitações observadas.
 
 ## Observações
 
@@ -154,7 +198,8 @@ Na primeira entrada, o frontend sincroniza os cursos de demonstração com o Pos
 1. Inicie os containers na pasta do projeto:
 
    ```powershell
-   docker compose up -d --build
+   docker compose pull
+   docker compose up -d --no-build --wait
    ```
 
 2. Confirme se API e banco estão ativos:

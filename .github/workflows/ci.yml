@@ -24,6 +24,9 @@ jobs:
       - name: Restaurar dependências
         run: dotnet restore tests/Orbi.Tests/Orbi.Tests.csproj
 
+      - name: Verificar vulnerabilidades NuGet
+        run: dotnet list tests/Orbi.Tests/Orbi.Tests.csproj package --vulnerable --include-transitive
+
       - name: Compilar API
         run: dotnet build src/Orbi.Api/Orbi.Api.csproj --configuration Release --no-restore
 
@@ -31,7 +34,7 @@ jobs:
         run: dotnet test tests/Orbi.Tests/Orbi.Tests.csproj --configuration Release --no-restore --logger "trx;LogFileName=tests.trx"
 
       - name: Publicar artefato
-        run: dotnet publish src/Orbi.Api/Orbi.Api.csproj -c Release -o ./artifacts/api
+        run: dotnet publish src/Orbi.Api/Orbi.Api.csproj -c Release -o ./artifacts/api --no-restore
 
       - name: Guardar artefato
         uses: actions/upload-artifact@v4

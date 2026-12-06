@@ -1,0 +1,16 @@
+.git/
+.github/
+.vs/
+.vscode/
+**/bin/
+**/obj/
+tests/
+docs/
+app.js
+index.html
+styles.css
+favicon.svg
+README.md
+.env
+.env.*
+!.env.example

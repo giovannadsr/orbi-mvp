@@ -1,11 +1,10 @@
 services:
   database:
     image: postgres:17-alpine
-    container_name: orbi-database
     environment:
       POSTGRES_DB: orbi
       POSTGRES_USER: orbi
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-orbi_dev_password}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
     volumes:
       - orbi_data:/var/lib/postgresql/data
     healthcheck:
@@ -15,13 +14,10 @@ services:
       retries: 10
 
   api:
-    build:
-      context: .
-      dockerfile: Dockerfile
-    container_name: orbi-api
+    image: ${ORBI_IMAGE:-ghcr.io/marcos314159/orbi-mvp/orbi-api:latest}
     environment:
       ASPNETCORE_ENVIRONMENT: Development
-      ConnectionStrings__OrbiDatabase: Host=database;Port=5432;Database=orbi;Username=orbi;Password=${POSTGRES_PASSWORD:-orbi_dev_password}
+      ConnectionStrings__OrbiDatabase: "Host=database;Port=5432;Database=orbi;Username=orbi;Password=${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}"
     ports:
       - "8080:8080"
     depends_on:
