@@ -5,6 +5,16 @@ using Orbi.Api.Services;
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddControllers();
+
+// CORS para permitir que o frontend (Live Server/GitHub Pages) consuma a API.
+// Como o MVP não usa cookies/autenticação por sessão, não habilitamos credenciais.
+builder.Services.AddCors(options =>
+{
+    options.AddPolicy("OrbiFrontend", policy =>
+        policy.AllowAnyOrigin()
+              .AllowAnyHeader()
+              .AllowAnyMethod());
+});
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 
@@ -34,6 +44,7 @@ if (app.Environment.IsDevelopment())
     app.UseSwaggerUI();
 }
 
+app.UseCors("OrbiFrontend");
 app.UseHttpsRedirection();
 app.MapControllers();
 app.MapHealthChecks("/health");

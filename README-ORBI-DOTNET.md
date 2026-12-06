@@ -136,3 +136,44 @@ Não mantenha a alteração proposital no código final. A falha deve ser verdad
 Este é um MVP acadêmico. O login demonstrativo do front-end antigo não deve ser tratado como autenticação real. A primeira versão da API não implementa cadastro de usuários, JWT ou dados pessoais. O banco é inicializado com `EnsureCreated` para facilitar a demonstração; em uma evolução posterior, adote migrations do Entity Framework Core.
 
 Nunca envie `.env`, senhas, tokens ou dados reais para o GitHub.
+
+
+## Integração do frontend com a API
+
+O `app.js` consome os endpoints da API em `http://localhost:8080`:
+
+- `GET /api/courses`: carrega o catálogo.
+- `POST /api/courses`: cadastra na API os conteúdos de demonstração que ainda não existem no banco e novos conteúdos enviados pelo formulário do catálogo.
+- `GET /api/progress`: consulta o progresso salvo.
+- `PUT /api/progress`: atualiza o progresso de um curso.
+
+Na primeira entrada, o frontend sincroniza os cursos de demonstração com o PostgreSQL. Cursos adicionados pela API (por exemplo, pelo Swagger) também aparecem no catálogo. A tela “Explorar conteúdos” inclui o formulário “Cadastrar conteúdo”, que envia novos cursos ao PostgreSQL.
+
+### Executar localmente
+
+1. Inicie os containers na pasta do projeto:
+
+   ```powershell
+   docker compose up -d --build
+   ```
+
+2. Confirme se API e banco estão ativos:
+
+   ```powershell
+   docker compose ps
+   ```
+
+3. Abra o projeto no VS Code e inicie `index.html` com a extensão **Live Server** (normalmente em `http://127.0.0.1:5500`).
+
+4. Acesse o frontend pelo endereço do Live Server. A API fica em `http://localhost:8080` e o Swagger em `http://localhost:8080/swagger`.
+
+### Publicação
+
+O endereço da API está centralizado no início de `app.js`, na constante `API_BASE_URL`. Para publicar o frontend no GitHub Pages, primeiro publique a API em um serviço com HTTPS e substitua `http://localhost:8080` pelo endereço público HTTPS. O endereço local só funciona na máquina em que a API está executando.
+
+### Limitações conhecidas do MVP
+
+- O login e os interesses continuam armazenados no `localStorage`; ainda não existe autenticação de usuários no backend.
+- O progresso é armazenado pela API associado ao curso, sem identificação de usuário. Portanto, nesta versão, o progresso é compartilhado entre contas.
+- O status de progresso possui três estados na API: não iniciado, em andamento e concluído. A interface representa “em andamento” como 50%.
+- O CORS está aberto para facilitar a demonstração acadêmica. Antes de uma publicação real, restrinja as origens aos domínios oficiais do frontend.

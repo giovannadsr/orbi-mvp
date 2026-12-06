@@ -57,32 +57,201 @@ const CATEGORY_ICONS = {
   "Internet e memes": "<circle cx=\"12\" cy=\"12\" r=\"9.5\"/><path d=\"M8 14a4.5 4.5 0 0 0 8 0\"/><circle cx=\"8.5\" cy=\"9\" r=\".8\" fill=\"currentColor\" stroke=\"none\"/><circle cx=\"15.5\" cy=\"9\" r=\".8\" fill=\"currentColor\" stroke=\"none\"/>"
 };
 function categoryIcon(category){return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${CATEGORY_ICONS[category]||CATEGORY_ICONS["Tecnologia"]}</svg>`}
+
+// Integração com a API ASP.NET Core.
+// Para usar uma API publicada, substitua a URL abaixo por seu endereço HTTPS.
+const API_BASE_URL = window.ORBI_API_URL || "http://localhost:8080";
+let catalogCourses = [...COURSES];
+
 const $ = s => document.querySelector(s);
-const state = {user:null,view:"home",category:"Todos",selectedCourse:null,register:true};
+const state = {user:null,view:"home",category:"Todos",selectedCourse:null,register:true,apiAvailable:false,progressData:{}};
 const read = (key, fallback) => {try{return JSON.parse(localStorage.getItem(key)) ?? fallback}catch{return fallback}};
 const save = (key,val) => localStorage.setItem(key,JSON.stringify(val));
-const progress = () => read(`orbi-progress-${state.user?.email}`,{});
+
+const progress = () => state.apiAvailable ? state.progressData : read(`orbi-progress-${state.user?.email}`,{});
+
+async function apiRequest(path, options = {}) {
+  const response = await fetch(`${API_BASE_URL}${path}`, {
+    ...options,
+    headers: { "Content-Type": "application/json", ...(options.headers || {}) }
+  });
+  if (!response.ok) {
+    const body = await response.json().catch(() => ({}));
+    throw new Error(body.message || `Erro na API (${response.status}).`);
+  }
+  if (response.status === 204) return null;
+  return response.json();
+}
+
+function categoryColor(category) {
+  return CATEGORIES.find(item => item.name === category)?.color || "#e9e5ff";
+}
+
+function enrichApiCourse(apiCourse) {
+  const existing = COURSES.find(course =>
+    course.title.trim().toLocaleLowerCase() === apiCourse.title.trim().toLocaleLowerCase()
+  );
+  return {
+    ...(existing || {}),
+    id: apiCourse.id,
+    apiId: apiCourse.id,
+    title: apiCourse.title,
+    description: apiCourse.description || existing?.description || "Conteúdo cadastrado no Orbi.",
+    category: apiCourse.category || existing?.category || "Tecnologia",
+    duration: apiCourse.durationMinutes || existing?.duration || 15,
+    level: existing?.level || "Iniciante",
+    color: existing?.color || categoryColor(apiCourse.category),
+    lesson: existing?.lesson || "Este conteúdo foi cadastrado pela API do Orbi. Em breve, novas lições estarão disponíveis.",
+    takeaway: existing?.takeaway || "Explore o conteúdo e registre seu progresso.",
+    tags: existing?.tags || []
+  };
+}
+
+async function loadCoursesFromApi() {
+  let apiCourses = await apiRequest("/api/courses");
+  const knownTitles = new Set(apiCourses.map(course => course.title.trim().toLocaleLowerCase()));
+  // Publica no banco os conteúdos demonstrativos que já existiam no catálogo estático.
+  for (const course of COURSES) {
+    if (knownTitles.has(course.title.trim().toLocaleLowerCase())) continue;
+    const created = await apiRequest("/api/courses", {
+      method: "POST",
+      body: JSON.stringify({
+        title: course.title,
+        description: course.description,
+        category: course.category,
+        durationMinutes: course.duration,
+        isPublished: true
+      })
+    });
+    apiCourses.push(created);
+    knownTitles.add(course.title.trim().toLocaleLowerCase());
+  }
+
+  const byTitle = new Map(apiCourses.map(course => [
+    course.title.trim().toLocaleLowerCase(), course
+  ]));
+  const ordered = COURSES
+    .map(course => byTitle.get(course.title.trim().toLocaleLowerCase()))
+    .filter(Boolean)
+    .map(enrichApiCourse);
+  const defaultTitles = new Set(COURSES.map(c => c.title.trim().toLocaleLowerCase()));
+  const custom = apiCourses
+    .filter(course => !defaultTitles.has(course.title.trim().toLocaleLowerCase()))
+    .map(enrichApiCourse);
+  catalogCourses = [...ordered, ...custom];
+}
+
+async function loadProgressFromApi() {
+  const records = await apiRequest("/api/progress");
+  const next = {};
+  for (const record of records) {
+    const course = catalogCourses.find(item =>
+      item.apiId?.toLowerCase() === record.courseId?.toLowerCase()
+    );
+    if (!course) continue;
+    // A API armazena três estados: NotStarted (0), InProgress (1) e Completed (2).
+    next[course.id] = record.status === 2 || record.status === "Completed" ? 100
+      : record.status === 1 || record.status === "InProgress" ? 50 : 0;
+  }
+  state.progressData = next;
+}
+
+async function initializeApiData() {
+  try {
+    await loadCoursesFromApi();
+    await loadProgressFromApi();
+    state.apiAvailable = true;
+  } catch (error) {
+    state.apiAvailable = false;
+    console.warn("API do Orbi indisponível; usando os dados locais da demonstração.", error);
+    toast("API indisponível. Confira se o Docker está em execução.");
+  }
+}
+
 const interests = () => read(`orbi-interests-${state.user?.email}`,[]);
 function toast(msg){const el=$("#toast");el.textContent=msg;el.classList.add("show");setTimeout(()=>el.classList.remove("show"),2300)}
 function showView(view){state.view=view;["home","catalog","detail","progress","auth","onboarding"].forEach(v=>{const el=$(`#${v}View`);if(el)el.classList.toggle("hidden",v!==view)});const titles={home:"Início",catalog:"Explorar conteúdos",detail:"Conteúdo",progress:"Meu progresso",auth:"Acesse sua conta",onboarding:"Seus interesses"};$("#pageTitle").textContent=titles[view]||"Orbi";document.querySelectorAll(".nav-link").forEach(b=>b.classList.toggle("active",b.dataset.view===view));if(view==="home")renderHome();if(view==="catalog")renderCatalog();if(view==="progress")renderProgress();window.scrollTo(0,0)}
 function formatDuration(minutes){const hours=Math.floor(minutes/60),rest=minutes%60;return hours?hours+" h"+(rest?" "+rest+" min":""):rest+" min"}
-function courseCard(c){const p=progress()[c.id]||0;return `<article class="course-card"><div class="course-top"><div class="course-icon" style="background:${c.color}">${categoryIcon(c.category)}</div><span class="tag">${c.category}</span></div><h3>${c.title}</h3><p>${c.description}</p><div class="course-meta"><span>◷ ${formatDuration(c.duration)}</span><span>${p===100?"Concluído":p?`${p}% concluído`:c.level}</span></div><div class="progress-track"><div class="progress-fill" style="width:${p}%"></div></div><button class="card-action" data-course="${c.id}">${p===100?"Revisar conteúdo":p?"Continuar aprendendo":"Começar a aprender"} →</button></article>`}
+function courseCard(c){const p=progress()[c.id]||0;return `<article class="course-card"><div class="course-top"><div class="course-icon" style="background:${c.color}">${categoryIcon(c.category)}</div><span class="tag">${escapeHtml(c.category)}</span></div><h3>${escapeHtml(c.title)}</h3><p>${escapeHtml(c.description)}</p><div class="course-meta"><span>◷ ${formatDuration(c.duration)}</span><span>${p===100?"Concluído":p?`${p}% concluído`:c.level}</span></div><div class="progress-track"><div class="progress-fill" style="width:${p}%"></div></div><button class="card-action" data-course="${c.id}">${p===100?"Revisar conteúdo":p?"Continuar aprendendo":"Começar a aprender"} →</button></article>`}
 function bindCourseButtons(){document.querySelectorAll("[data-course]").forEach(b=>b.addEventListener("click",()=>openCourse(b.dataset.course)))}
-function renderHome(){if(!state.user)return;$("#greeting").innerHTML=`Olá, ${escapeHtml(state.user.name.split(" ")[0])}!<br>O que vamos descobrir hoje?`;const p=progress();const ongoing=COURSES.filter(c=>(p[c.id]||0)>0&&(p[c.id]||0)<100);const rec=COURSES.filter(c=>interests().length===0||interests().includes(c.category)).filter(c=>(p[c.id]||0)<100).slice(0,3);$("#continueList").innerHTML=ongoing.length?ongoing.slice(0,3).map(courseCard).join(""):`<div class="course-card"><h3>Sua jornada começa aqui</h3><p>Escolha um conteúdo que desperte sua curiosidade e dê o primeiro passo.</p><button class="card-action" data-go="catalog">Explorar conteúdos →</button></div>`;$("#recommendedList").innerHTML=rec.length?rec.map(courseCard).join(""):COURSES.slice(0,3).map(courseCard).join("");bindCourseButtons();bindGo()}
+function renderHome(){if(!state.user)return;$("#greeting").innerHTML=`Olá, ${escapeHtml(state.user.name.split(" ")[0])}!<br>O que vamos descobrir hoje?`;const p=progress();const ongoing=catalogCourses.filter(c=>(p[c.id]||0)>0&&(p[c.id]||0)<100);const rec=catalogCourses.filter(c=>interests().length===0||interests().includes(c.category)).filter(c=>(p[c.id]||0)<100).slice(0,3);$("#continueList").innerHTML=ongoing.length?ongoing.slice(0,3).map(courseCard).join(""):`<div class="course-card"><h3>Sua jornada começa aqui</h3><p>Escolha um conteúdo que desperte sua curiosidade e dê o primeiro passo.</p><button class="card-action" data-go="catalog">Explorar conteúdos →</button></div>`;$("#recommendedList").innerHTML=rec.length?rec.map(courseCard).join(""):catalogCourses.slice(0,3).map(courseCard).join("");bindCourseButtons();bindGo()}
 function normalizeSearch(value){return String(value).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase()}
-function renderCatalog(){const q=normalizeSearch($("#searchInput").value).trim().split(/\s+/).filter(Boolean);const list=COURSES.filter(c=>{const haystack=normalizeSearch([c.title,c.description,c.category,...(c.tags||[])].join(" "));return (state.category==="Todos"||c.category===state.category)&&q.every(term=>haystack.includes(term))});$("#categoryFilters").innerHTML=["Todos",...CATEGORIES.map(c=>c.name)].map(cat=>`<button class="filter ${state.category===cat?"active":""}" data-category="${cat}">${cat}</button>`).join("");document.querySelectorAll("[data-category]").forEach(b=>b.addEventListener("click",()=>{state.category=b.dataset.category;renderCatalog()}));$("#catalogList").innerHTML=list.length?list.map(courseCard).join(""):`<p class="muted">Nenhum conteúdo encontrado. Tente outra busca.</p>`;bindCourseButtons()}
-function openCourse(id){state.selectedCourse=COURSES.find(c=>c.id===id);const c=state.selectedCourse;if(!c)return;const p=progress()[id]||0;$("#detailContent").innerHTML=`<div class="detail-panel"><div class="detail-hero" style="background:${c.color}">${categoryIcon(c.category)}</div><span class="eyebrow">${c.category.toUpperCase()} · ${formatDuration(c.duration).toUpperCase()} ESTIMADOS</span><h2>${c.title}</h2><p class="description">${c.description}</p><div class="lesson-box"><h3>Vamos aprender</h3><p>${c.lesson}</p><p class="muted">Este texto é uma amostra do conteúdo. A duração indica o tempo estimado do curso completo na visão do produto.</p><b>Para guardar:</b><br>${c.takeaway}</div><div class="detail-actions"><button class="primary" id="completeBtn">${p===100?"Concluído ✓":"Marcar como concluído"}</button><button class="secondary" id="progressBtn">${p>0&&p<100?"Atualizar progresso":"Marcar como iniciado"}</button></div><p class="muted">Seu progresso é salvo neste navegador para esta demonstração.</p></div>`;showView("detail");$("#completeBtn").addEventListener("click",()=>setProgress(id,100));$("#progressBtn").addEventListener("click",()=>setProgress(id,p===0?50:Math.min(90,p+25)))}
-function setProgress(id,value){const p=progress();p[id]=value;save(`orbi-progress-${state.user.email}`,p);toast(value===100?"Conteúdo concluído. Muito bem!":"Progresso atualizado.");openCourse(id)}
-function renderProgress(){const p=progress(),values=COURSES.map(c=>p[c.id]||0).filter(v=>v>0),done=values.filter(v=>v===100).length,started=values.filter(v=>v<100).length;$("#stats").innerHTML=`<div class="stat"><strong>${started}</strong><span>Em andamento</span></div><div class="stat"><strong>${done}</strong><span>Concluídos</span></div><div class="stat"><strong>${values.length}</strong><span>Total iniciado</span></div>`;const items=COURSES.filter(c=>(p[c.id]||0)>0);$("#progressList").innerHTML=items.length?items.map(courseCard).join(""):`<div class="course-card"><h3>Você ainda não começou nenhum conteúdo</h3><p>Quando iniciar um curso, ele aparecerá aqui com seu progresso.</p><button class="card-action" data-go="catalog">Encontrar um conteúdo →</button></div>`;bindCourseButtons();bindGo()}
+function renderCatalog(){const q=normalizeSearch($("#searchInput").value).trim().split(/\s+/).filter(Boolean);const list=catalogCourses.filter(c=>{const haystack=normalizeSearch([c.title,c.description,c.category,...(c.tags||[])].join(" "));return (state.category==="Todos"||c.category===state.category)&&q.every(term=>haystack.includes(term))});$("#categoryFilters").innerHTML=["Todos",...CATEGORIES.map(c=>c.name)].map(cat=>`<button class="filter ${state.category===cat?"active":""}" data-category="${cat}">${cat}</button>`).join("");document.querySelectorAll("[data-category]").forEach(b=>b.addEventListener("click",()=>{state.category=b.dataset.category;renderCatalog()}));$("#catalogList").innerHTML=list.length?list.map(courseCard).join(""):`<p class="muted">Nenhum conteúdo encontrado. Tente outra busca.</p>`;bindCourseButtons()}
+function openCourse(id){state.selectedCourse=catalogCourses.find(c=>c.id===id);const c=state.selectedCourse;if(!c)return;const p=progress()[id]||0;$("#detailContent").innerHTML=`<div class="detail-panel"><div class="detail-hero" style="background:${c.color}">${categoryIcon(c.category)}</div><span class="eyebrow">${escapeHtml(c.category.toUpperCase())} · ${formatDuration(c.duration).toUpperCase()} ESTIMADOS</span><h2>${escapeHtml(c.title)}</h2><p class="description">${escapeHtml(c.description)}</p><div class="lesson-box"><h3>Vamos aprender</h3><p>${escapeHtml(c.lesson)}</p><p class="muted">Este texto é uma amostra do conteúdo. A duração indica o tempo estimado do curso completo na visão do produto.</p><b>Para guardar:</b><br>${escapeHtml(c.takeaway)}</div><div class="detail-actions"><button class="primary" id="completeBtn">${p===100?"Concluído ✓":"Marcar como concluído"}</button><button class="secondary" id="progressBtn">${p>0&&p<100?"Atualizar progresso":"Marcar como iniciado"}</button></div><p class="muted">O progresso é salvo no banco do Orbi e, nesta versão demonstrativa, é compartilhado entre as contas.</p></div>`;showView("detail");$("#completeBtn").addEventListener("click",()=>setProgress(id,100));$("#progressBtn").addEventListener("click",()=>setProgress(id,p===0?50:state.apiAvailable?50:Math.min(90,p+25)))}
+async function setProgress(id,value){
+  const course = catalogCourses.find(item => item.id === id);
+  if (!course) return;
+  if (state.apiAvailable && course.apiId) {
+    try {
+      const status = value === 100 ? 2 : 1;
+      await apiRequest("/api/progress", {
+        method: "PUT",
+        body: JSON.stringify({ courseId: course.apiId, status })
+      });
+      state.progressData[id] = value;
+    } catch (error) {
+      toast(`Não foi possível salvar o progresso: ${error.message}`);
+      return;
+    }
+  } else {
+    const p = progress();
+    p[id] = value;
+    save(`orbi-progress-${state.user.email}`,p);
+  }
+  toast(value===100?"Conteúdo concluído. Muito bem!":"Progresso atualizado.");
+  openCourse(id);
+}
+function renderProgress(){const p=progress(),values=catalogCourses.map(c=>p[c.id]||0).filter(v=>v>0),done=values.filter(v=>v===100).length,started=values.filter(v=>v<100).length;$("#stats").innerHTML=`<div class="stat"><strong>${started}</strong><span>Em andamento</span></div><div class="stat"><strong>${done}</strong><span>Concluídos</span></div><div class="stat"><strong>${values.length}</strong><span>Total iniciado</span></div>`;const items=catalogCourses.filter(c=>(p[c.id]||0)>0);$("#progressList").innerHTML=items.length?items.map(courseCard).join(""):`<div class="course-card"><h3>Você ainda não começou nenhum conteúdo</h3><p>Quando iniciar um curso, ele aparecerá aqui com seu progresso.</p><button class="card-action" data-go="catalog">Encontrar um conteúdo →</button></div>`;bindCourseButtons();bindGo()}
 function renderInterests(){const chosen=interests();$("#interestOptions").innerHTML=CATEGORIES.map(c=>`<button class="interest-option ${chosen.includes(c.name)?"selected":""}" data-interest="${c.name}"><span class="interest-icon">${categoryIcon(c.name)}</span><b>${c.name}</b><p class="muted">${c.desc}</p></button>`).join("");document.querySelectorAll("[data-interest]").forEach(b=>b.addEventListener("click",()=>{const a=interests(),v=b.dataset.interest;save(`orbi-interests-${state.user.email}`,a.includes(v)?a.filter(x=>x!==v):[...a,v]);renderInterests()}))}
 function bindGo(){document.querySelectorAll("[data-go]").forEach(b=>b.addEventListener("click",()=>showView(b.dataset.go)))}
 function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
-function enter(user){state.user=user;$("#userName").textContent=user.name;$("#avatar").textContent=user.name[0].toUpperCase();$("#logoutBtn").classList.remove("hidden");const known=read(`orbi-interests-${user.email}`,null);if(!known){renderInterests();showView("onboarding")}else showView("home")}
+async function enter(user){state.user=user;await initializeApiData();$("#userName").textContent=user.name;$("#avatar").textContent=user.name[0].toUpperCase();$("#logoutBtn").classList.remove("hidden");const known=read(`orbi-interests-${user.email}`,null);if(!known){renderInterests();showView("onboarding")}else showView("home")}
 $("#authForm").addEventListener("submit",e=>{e.preventDefault();const email=$("#emailInput").value.trim().toLowerCase(),password=$("#passwordInput").value,name=$("#nameInput").value.trim();const users=read("orbi-users",{});if(state.register){if(!name){toast("Informe seu nome para continuar.");return}if(users[email]){toast("Este e-mail já possui cadastro. Faça login.");return}users[email]={name,password};save("orbi-users",users);enter({name,email})}else{if(!users[email]||users[email].password!==password){toast("E-mail ou senha incorretos.");return}enter({name:users[email].name,email})}});
 function setAuthMode(register){state.register=register;$("#nameInput").parentElement.classList.toggle("hidden",!register);$("#authTitle").textContent=register?"Boas-vindas ao Orbi":"Que bom ter você de volta";$("#authSubmit").textContent=register?"Começar minha jornada":"Entrar";$("#toggleAuth").textContent=register?"Já tenho uma conta. Entrar":"Ainda não tenho conta. Criar cadastro"};
 $("#toggleAuth").addEventListener("click",()=>setAuthMode(!state.register));
 $("#saveInterests").addEventListener("click",()=>{if(!interests().length){toast("Escolha pelo menos um tema.");return}showView("home");toast("Interesses salvos!")});
 $("#logoutBtn").addEventListener("click",()=>{state.user=null;$("#userName").textContent="Visitante";$("#avatar").innerHTML="<svg width=\"19\" height=\"19\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"8\" r=\"3.5\"/><path d=\"M5 20v-1.5a7 7 0 0 1 14 0V20\"/></svg>";$("#logoutBtn").classList.add("hidden");localStorage.removeItem("orbi-session");showView("auth");setAuthMode(false);$("#passwordInput").value=""});
+
+$("#toggleCourseForm").addEventListener("click",()=>{
+  if (!state.apiAvailable) {
+    toast("Inicie a API e o banco para cadastrar conteúdos.");
+    return;
+  }
+  $("#courseFormSection").classList.toggle("hidden");
+});
+$("#cancelCourseForm").addEventListener("click",()=>{
+  $("#courseFormSection").classList.add("hidden");
+  $("#newCourseForm").reset();
+});
+$("#newCourseForm").addEventListener("submit",async event=>{
+  event.preventDefault();
+  if (!state.apiAvailable) {
+    toast("API indisponível. Não foi possível cadastrar.");
+    return;
+  }
+  const title=$("#newCourseTitle").value.trim();
+  const description=$("#newCourseDescription").value.trim();
+  const category=$("#newCourseCategory").value;
+  const durationMinutes=Number($("#newCourseDuration").value);
+  if (catalogCourses.some(course=>course.title.toLocaleLowerCase()===title.toLocaleLowerCase())) {
+    toast("Já existe um conteúdo com esse título.");
+    return;
+  }
+  try {
+    const created=await apiRequest("/api/courses",{
+      method:"POST",
+      body:JSON.stringify({title,description,category,durationMinutes,isPublished:true})
+    });
+    catalogCourses.push(enrichApiCourse(created));
+    $("#newCourseForm").reset();
+    $("#courseFormSection").classList.add("hidden");
+    renderCatalog();
+    toast("Conteúdo cadastrado com sucesso!");
+  } catch(error) {
+    toast(`Erro ao cadastrar conteúdo: ${error.message}`);
+  }
+});
+
 document.querySelectorAll(".nav-link").forEach(b=>b.addEventListener("click",()=>showView(b.dataset.view)));
 $("#searchInput").addEventListener("input",renderCatalog);
 setAuthMode(true);

@@ -41,7 +41,7 @@
             <button class="primary full" type="submit" id="authSubmit">Começar minha jornada</button>
           </form>
           <button id="toggleAuth" class="text-button">Já tenho uma conta. Entrar</button>
-          <p class="demo-disclaimer">Versão acadêmica demonstrativa: os dados ficam salvos somente neste navegador. Não use senha real.</p>
+          <p class="demo-disclaimer">Versão acadêmica demonstrativa: cadastro e interesses ficam neste navegador; cursos e progresso são salvos na API. Não use senha real.</p>
         </div>
       </section>
 
@@ -63,7 +63,20 @@
       </section>
 
       <section id="catalogView" class="content hidden">
-        <div class="intro-row"><div><span class="eyebrow">DESCUBRA ALGO NOVO</span><h2>Explore conteúdos</h2><p class="muted">Escolha um tema e comece no seu ritmo.</p></div><input id="searchInput" class="search" placeholder="⌕  Buscar conteúdo..." aria-label="Buscar conteúdo"></div>
+        <div class="intro-row"><div><span class="eyebrow">DESCUBRA ALGO NOVO</span><h2>Explore conteúdos</h2><p class="muted">Escolha um tema e comece no seu ritmo.</p></div><div class="catalog-tools"><input id="searchInput" class="search" placeholder="⌕  Buscar conteúdo..." aria-label="Buscar conteúdo"><button id="toggleCourseForm" class="primary">+ Cadastrar conteúdo</button></div></div>
+        <section id="courseFormSection" class="course-form hidden">
+          <h3>Novo conteúdo</h3>
+          <p class="muted">Cadastre um curso no catálogo do Orbi.</p>
+          <form id="newCourseForm">
+            <div class="course-form-grid">
+              <label>Título<input id="newCourseTitle" required maxlength="120" placeholder="Ex.: Introdução à fotografia"></label>
+              <label>Categoria<select id="newCourseCategory" required><option value="">Selecione</option><option>Tecnologia</option><option>Ciência</option><option>História</option><option>Idiomas</option><option>Saúde</option><option>Desenvolvimento pessoal</option><option>Jogos</option><option>Anime e mangá</option><option>Arte e cultura</option><option>Esportes</option><option>Hobbies e cotidiano</option><option>Internet e memes</option></select></label>
+              <label class="course-form-wide">Descrição<textarea id="newCourseDescription" required maxlength="500" rows="3" placeholder="Descreva brevemente o que será aprendido."></textarea></label>
+              <label>Duração (minutos)<input id="newCourseDuration" type="number" min="1" max="10000" required value="30"></label>
+            </div>
+            <div class="course-form-actions"><button class="primary" type="submit">Salvar conteúdo</button><button class="secondary" id="cancelCourseForm" type="button">Cancelar</button></div>
+          </form>
+        </section>
         <div id="categoryFilters" class="filters"></div>
         <div id="catalogList" class="course-grid"></div>
       </section>

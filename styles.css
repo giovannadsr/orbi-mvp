@@ -5,3 +5,19 @@
 
 /* Shared category icons: consistent line weight, existing category backgrounds. */
 .course-icon svg{width:22px;height:22px;display:block}.detail-hero svg{width:56px;height:56px;display:block}.interest-icon svg{width:24px;height:24px;display:block}
+
+
+/* Formulário de cadastro de conteúdos integrado à API */
+.catalog-tools{display:flex;align-items:center;gap:10px}
+.catalog-tools .primary{white-space:nowrap;margin-top:0}
+.course-form{background:#fff;border:1px solid var(--line);border-radius:14px;padding:20px;margin:20px 0}
+.course-form h3{margin:0 0 5px;font-size:16px}
+.course-form>p{font-size:12px;margin:0 0 16px}
+.course-form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.course-form label{display:flex;flex-direction:column;gap:6px;color:var(--muted);font-size:11px;font-weight:700}
+.course-form input,.course-form select,.course-form textarea{width:100%;border:1px solid var(--line);border-radius:8px;padding:10px 11px;font:inherit;font-size:12px;color:var(--navy);background:#fff}
+.course-form textarea{resize:vertical}
+.course-form-wide{grid-column:1/-1}
+.course-form-actions{display:flex;gap:9px;margin-top:15px}
+.course-form-actions .primary,.course-form-actions .secondary{margin-top:0}
+@media(max-width:650px){.catalog-tools{width:100%;flex-wrap:wrap}.catalog-tools .search{width:100%}.course-form-grid{grid-template-columns:1fr}.course-form-wide{grid-column:auto}}
