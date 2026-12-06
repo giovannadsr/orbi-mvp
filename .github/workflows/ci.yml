@@ -1,0 +1,44 @@
+name: Orbi CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  build-test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Baixar código
+        uses: actions/checkout@v4
+
+      - name: Preparar .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Restaurar dependências
+        run: dotnet restore tests/Orbi.Tests/Orbi.Tests.csproj
+
+      - name: Compilar API
+        run: dotnet build src/Orbi.Api/Orbi.Api.csproj --configuration Release --no-restore
+
+      - name: Executar testes
+        run: dotnet test tests/Orbi.Tests/Orbi.Tests.csproj --configuration Release --no-restore --logger "trx;LogFileName=tests.trx"
+
+      - name: Publicar artefato
+        run: dotnet publish src/Orbi.Api/Orbi.Api.csproj -c Release -o ./artifacts/api
+
+      - name: Guardar artefato
+        uses: actions/upload-artifact@v4
+        with:
+          name: orbi-api-${{ github.sha }}
+          path: ./artifacts/api/
+          retention-days: 7
+
+      - name: Construir imagem Docker
+        run: docker build -t orbi-api:${{ github.sha }} .
