@@ -57,6 +57,7 @@ Risco global médio; workflows ativos e dependências externas têm gates adicio
 - O resumo do CI base também registrou aviso de depreciação do Node 20 para checkout/setup-dotnet/upload-artifact; a atualização dessas Actions fica para revisão de dependências, sem atualizar versões nesta rodada.
 - Mudanças de Compose, Dockerfile, health, workflows, NuGet Audit e README estão implementadas como propostas locais; ainda exigem revisão e verificações.
 - Workflows de CI, CodeQL e publicação continuam propostas locais; nenhuma execução ou publicação ocorreu.
+- Revisão independente não realizada nesta rodada. Os checks e a leitura do diff feitos pelo executor não contam como aceite; um revisor precisa avaliar `faa2a3e7c87d15bd3f8db2bb5e73ee02931b3731` sem receber a justificativa do executor.
 
 ## Estado dos critérios nesta rodada
 
