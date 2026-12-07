@@ -1,11 +1,15 @@
 name: Build and publish Orbi image
 
 on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
   workflow_dispatch:
     inputs:
       version:
         description: Version tag to publish (for example v1.0.0)
-        required: true
+        required: false
         type: string
 
 permissions:
@@ -13,7 +17,11 @@ permissions:
 
 jobs:
   build-image:
-    if: github.ref == 'refs/heads/main' && vars.ORBI_NUGET_EXECUTION_ENABLED == 'approved'
+    if: >-
+      vars.ORBI_NUGET_EXECUTION_ENABLED == 'approved' &&
+      ((github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+       (github.event_name == 'pull_request' && github.base_ref == 'main' && github.event.pull_request.head.repo.full_name == github.repository) ||
+       (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     environment:
@@ -41,10 +49,16 @@ jobs:
         env:
           VERSION_INPUT: ${{ inputs.version }}
         run: |
+          set -euo pipefail
           test "$(dotnet --version)" = "10.0.400"
-          [[ "$VERSION_INPUT" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          if [[ -n "$VERSION_INPUT" ]]; then
+            [[ "$VERSION_INPUT" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+            VALUE="$VERSION_INPUT"
+          else
+            VALUE="ci-${GITHUB_SHA:0:12}-${GITHUB_RUN_ID}"
+          fi
           python3 scripts/verify-nuget-policy.py NuGet.Config
-          echo "value=$VERSION_INPUT" >> "$GITHUB_OUTPUT"
+          echo "value=$VALUE" >> "$GITHUB_OUTPUT"
 
       - name: Require reviewed lockfiles
         run: |
@@ -84,18 +98,25 @@ jobs:
 
       - name: Hash image artifact
         id: archive
-        run: echo "sha256=$(sha256sum "$RUNNER_TEMP/orbi-image.tar" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+        run: |
+          SHA256=$(sha256sum "$RUNNER_TEMP/orbi-image.tar" | cut -d' ' -f1)
+          echo "sha256=$SHA256" >> "$GITHUB_OUTPUT"
+          {
+            printf 'Commit: `%s`\n\n' "$GITHUB_SHA"
+            printf 'Run: [%s/actions/runs/%s](%s/actions/runs/%s)\n\n' "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$GITHUB_RUN_ID"
+            printf 'Image archive artifact: `orbi-image-%s-%s`; SHA-256: `%s`.\n' "$GITHUB_SHA" "$GITHUB_RUN_ID" "$SHA256"
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload image for the separate publish job
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: orbi-image-${{ github.sha }}-${{ github.run_id }}
           path: ${{ runner.temp }}/orbi-image.tar
-          retention-days: 1
+          retention-days: 14
 
   publish:
     needs: build-image
-    if: github.ref == 'refs/heads/main' && vars.ORBI_GHCR_PUBLICATION_ENABLED == 'approved'
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && vars.ORBI_GHCR_PUBLICATION_ENABLED == 'approved'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     environment:

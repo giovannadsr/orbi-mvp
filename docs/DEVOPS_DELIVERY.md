@@ -154,3 +154,22 @@ O Dockerfile copia `global.json`, `NuGet.Config` e o lockfile da API e usa `dotn
 - Source mapping não é antimalware; assinatura, content hash e lockfile não provam benignidade; auditoria cobre advisories conhecidos. Actions fixadas por SHA também precisam de revisão e manutenção.
 - `global.json` e a imagem base Docker exigem SDK 10.0.400. A construção Docker não pôde ser validada localmente porque o Engine está indisponível; a resolução, build, testes e workflows ainda não foram executados.
 - Revisão GitHub/ambientes são controles remotos fora do conteúdo do PR. Devem exigir revisor independente do último push, descartar aprovações obsoletas e impedir bypass administrativo. As variáveis e regras ainda precisam de configuração manual no fork; não foram alteradas nesta rodada.
+
+## Resolution hosted aprovada e preparacao CI
+
+A resolucao do run [47735216737](https://github.com/marcos314159/orbi-mvp/actions/runs/47735216737) foi aprovada no environment e concluiu com sucesso em runner hospedado `ubuntu-24.04`, SDK 10.0.400, commit fonte `a34f1786575e0d5a33289b398e259abf9954084d`. O checkout usou `persist-credentials: false`; o job teve somente `contents: read` e `metadata: read`. Nao houve build, testes, CodeQL, imagem ou publicacao neste run.
+
+Artefato aprovado: [16023487962](https://github.com/marcos314159/orbi-mvp/actions/runs/47735216737/artifacts/16023487962), SHA-256 `4f1ff3248e16233da4ef1e8890d70b4c4c85e0fd584826148137de33fc0013ac`. `review.txt` liga os arquivos ao commit acima. Hashes aceitos para integrar:
+
+- `src/Orbi.Api/packages.lock.json`: `e110ee455c8239bcde11ca3704e523777cbdcd8a7fe62bc64f2507bcceffb7db`.
+- `tests/Orbi.Tests/packages.lock.json`: `6203a97e29dbedd0ebaa8f6d12cdc578fce544d7e242d4e43d81f90987a82eb3`.
+
+A verificacao de assinaturas e signers passou. A auditoria informou zero pacotes vulneraveis na arvore consumida pelos testes no momento do run. O grafo tem 32 entradas de pacotes na API, 36 nos testes e 55 identidades unicas; as transitivas estao fixadas e com contentHash. A API resolve EF Relational 10.0.8 por requisito do EF Design; os testes resolvem 10.0.4, permitido pelo intervalo publicado do provider Npgsql 10.0.1. A compatibilidade dessa variacao so sera confirmada por build/test hospedado. Riscos diretos de xUnit legado e provider InMemory permanecem no inventario de dependencias.
+
+A branch local de validacao usa os commits originais `147042f` (teste de regressao) e `fa59db2` (correcao), sem reescrita. Os lockfiles foram copiados do artefato aprovado, nao dos arquivos locais de origem incerta. A worktree isolada esta em scratch autorizado. O resolver foi corrigido na integracao para preservar os caminhos relativos da API e testes.
+
+CI, CodeQL e build Docker foram preparados para `push` e `pull_request` direcionados a `main`, alem de `workflow_dispatch`, com restore travado, signers/auditoria, checkout sem persistencia, permissoes minimas, sem cache, e resumos que registram commit, run e identificador/hash do artefato. O job de publicacao continua limitado a `workflow_dispatch` e `ORBI_GHCR_PUBLICATION_ENABLED=approved`; a variavel permanece ausente. O build de imagem em push/PR produz somente artefato, sem push ao GHCR. Resultados e artefatos CI terao retencao de 14 dias.
+
+Para que `pull_request` use o environment `orbi-nuget-execution`, a regra de branches do environment precisa incluir `refs/pull/*/merge` e manter o revisor humano obrigatorio, `prevent_self_review=false` e bypass administrativo bloqueado. A condicao do workflow limita a PRs cujo destino e `main` e cujo head pertence ao proprio fork. No GitHub, os workflows ainda aparecem como `disabled_manually`; o cliente `gh` local reportou token invalido e o canal de automacao do navegador nao iniciou. Portanto, nenhuma ativacao/configuracao remota foi alterada por este agente nesta etapa. A execucao so deve comecar depois de ativar os workflows `Orbi CI`, `CodeQL` e `Build and publish Orbi image`, definir `ORBI_NUGET_EXECUTION_ENABLED=approved` no fork e liberar a referencia de PR no environment; a aprovacao humana do environment continuara por run.
+
+Ainda nao ha evidencia de CI vermelho/verde, CodeQL ou build Docker. O vermelho deve ser confirmado como falha exclusiva do teste `UpdateAsync_RejectsUndefinedProgressStatus`; somente depois sera aplicada a correcao em commit separado e repetido o mesmo CI com lockfiles e configuracao inalterados. GHCR e deploy continuam fora desta autorizacao.

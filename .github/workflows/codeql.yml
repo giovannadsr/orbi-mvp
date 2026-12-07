@@ -1,6 +1,10 @@
 name: CodeQL
 
 on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -9,7 +13,11 @@ permissions:
 
 jobs:
   analyze:
-    if: github.ref == 'refs/heads/main' && vars.ORBI_NUGET_EXECUTION_ENABLED == 'approved'
+    if: >-
+      vars.ORBI_NUGET_EXECUTION_ENABLED == 'approved' &&
+      ((github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+       (github.event_name == 'pull_request' && github.base_ref == 'main' && github.event.pull_request.head.repo.full_name == github.repository) ||
+       (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
     name: C# analysis
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -69,3 +77,11 @@ jobs:
 
       - name: Analyze
         uses: github/codeql-action/analyze@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
+
+      - name: Record CodeQL run evidence
+        if: always()
+        run: |
+          {
+            printf 'Commit: `%s`\n\n' "$GITHUB_SHA"
+            printf 'Run: [%s/actions/runs/%s](%s/actions/runs/%s)\n' "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$GITHUB_RUN_ID"
+          } >> "$GITHUB_STEP_SUMMARY"

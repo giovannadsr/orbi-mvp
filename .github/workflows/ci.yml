@@ -1,6 +1,10 @@
 name: Orbi CI
 
 on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -12,7 +16,11 @@ concurrency:
 
 jobs:
   build-test:
-    if: github.ref == 'refs/heads/main' && vars.ORBI_NUGET_EXECUTION_ENABLED == 'approved'
+    if: >-
+      vars.ORBI_NUGET_EXECUTION_ENABLED == 'approved' &&
+      ((github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+       (github.event_name == 'pull_request' && github.base_ref == 'main' && github.event.pull_request.head.repo.full_name == github.repository) ||
+       (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     environment:
@@ -67,6 +75,15 @@ jobs:
       - name: Run tests
         run: dotnet test tests/Orbi.Tests/Orbi.Tests.csproj --configuration Release --no-restore --logger "trx;LogFileName=tests.trx"
 
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: orbi-tests-${{ github.sha }}-${{ github.run_id }}
+          path: tests/Orbi.Tests/TestResults/*.trx
+          if-no-files-found: ignore
+          retention-days: 14
+
       - name: Publish API artifact
         run: dotnet publish src/Orbi.Api/Orbi.Api.csproj --configuration Release --output "$RUNNER_TEMP/orbi-api" --no-restore
 
@@ -75,4 +92,13 @@ jobs:
         with:
           name: orbi-api-${{ github.sha }}-${{ github.run_id }}
           path: ${{ runner.temp }}/orbi-api/
-          retention-days: 3
+          retention-days: 14
+
+      - name: Record CI run evidence
+        if: always()
+        run: |
+          {
+            printf 'Commit: `%s`\n\n' "$GITHUB_SHA"
+            printf 'Run: [%s/actions/runs/%s](%s/actions/runs/%s)\n\n' "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$GITHUB_RUN_ID"
+            printf 'Test-result artifact: `orbi-tests-%s-%s` (if tests produced a TRX file).\n' "$GITHUB_SHA" "$GITHUB_RUN_ID"
+          } >> "$GITHUB_STEP_SUMMARY"

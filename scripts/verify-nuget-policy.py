@@ -22,30 +22,34 @@ def get_json(url):
         return json.load(response)
 
 
+def children(node):
+    return list(node) if node is not None else []
+
+
 def main():
     path = sys.argv[1] if len(sys.argv) == 2 else "NuGet.Config"
     root = ET.parse(path).getroot()
 
     sources = root.find("packageSources")
     package_sources = [(item.attrib.get("key"), item.attrib.get("value"))
-                       for item in list(sources or []) if item.tag == "add"]
+                       for item in children(sources) if item.tag == "add"]
     if package_sources != [("nuget.org", SERVICE_INDEX)]:
         raise SystemExit("NuGet package sources must contain only official nuget.org")
 
     audit = root.find("auditSources")
     audit_sources = [(item.attrib.get("key"), item.attrib.get("value"))
-                     for item in list(audit or []) if item.tag == "add"]
+                     for item in children(audit) if item.tag == "add"]
     if audit_sources != [("nuget.org-audit", AUDIT_INDEX)]:
         raise SystemExit("NuGet audit source must be the official vulnerability feed")
 
     config = root.find("config")
     settings = {item.attrib.get("key"): item.attrib.get("value")
-                for item in list(config or []) if item.tag == "add"}
+                for item in children(config) if item.tag == "add"}
     if settings.get("signatureValidationMode") != "require":
         raise SystemExit("NuGet signatureValidationMode must be require")
 
     mapping = root.find("packageSourceMapping")
-    mapped_sources = list(mapping or [])
+    mapped_sources = children(mapping)
     if (len(mapped_sources) != 1 or mapped_sources[0].tag != "packageSource"
             or mapped_sources[0].attrib.get("key") != "nuget.org"
             or [item.attrib.get("pattern") for item in mapped_sources[0]
@@ -53,8 +57,8 @@ def main():
         raise SystemExit("All package IDs must map to the sole nuget.org source")
 
     trusted = root.find("trustedSigners")
-    repositories = [item for item in list(trusted or []) if item.tag == "repository"]
-    authors = [item for item in list(trusted or []) if item.tag == "author"]
+    repositories = [item for item in children(trusted) if item.tag == "repository"]
+    authors = [item for item in children(trusted) if item.tag == "author"]
     if (authors or len(repositories) != 1
             or repositories[0].attrib.get("name") != "nuget.org"
             or repositories[0].attrib.get("serviceIndex") != SERVICE_INDEX):

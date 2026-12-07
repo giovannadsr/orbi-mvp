@@ -41,3 +41,11 @@ Verificado em 2026-12-06 (horário de São Paulo):
 - A variável de resolução está habilitada, mas o workflow só existe na branch proposta até o PR ser mergeado. Execução e publicação seguem desativadas. O job de resolução ainda precisa da aprovação humana requerida pelo environment após o dispatch.
 - O proprietário ainda pode alterar/remover as próprias configurações remotas. `can_admins_bypass=false` protege o gate durante a execução, mas não impede um administrador de editar a política.
 - Surgiram dois lockfiles untracked no clone com origem não verificada. Nenhum comando `dotnet restore` foi executado pelo agente; ainda assim, uma restauração automática do IDE não pode ser descartada. Os arquivos e qualquer cache local foram preservados sem inspeção/uso adicional; os lockfiles só serão aceitos após serem gerados pelo resolver hospedado e revisados.
+
+## Lockfiles resolvidos no runner hospedado
+
+O run aprovado [47735216737](https://github.com/marcos314159/orbi-mvp/actions/runs/47735216737) em `a34f1786575e0d5a33289b398e259abf9954084d` gerou o artefato [16023487962](https://github.com/marcos314159/orbi-mvp/actions/runs/47735216737/artifacts/16023487962). O artefato foi revisado e explicitamente aprovado pelo responsavel. SHA-256 da API: `e110ee455c8239bcde11ca3704e523777cbdcd8a7fe62bc64f2507bcceffb7db`; SHA-256 dos testes: `6203a97e29dbedd0ebaa8f6d12cdc578fce544d7e242d4e43d81f90987a82eb3`.
+
+A auditoria reportou nenhum pacote vulneravel na arvore revisada naquele momento. As assinaturas e a lista oficial viva de signers passaram. Sao resultados pontuais: nao garantem que futuras advisories nao surjam nem que pacote assinado seja benigno. A divergencia EF Relational (10.0.8 na API; 10.0.4 nos testes) e permitida pelo intervalo de Npgsql 10.0.1 e decorre do EF Design privado na API; build/test hospedado ainda precisa confirmar compatibilidade.
+
+Os lockfiles locais de origem incerta no clone principal permanecem intocados e nao foram usados. Nenhum restore/build/test local foi executado. O runner hospedado nao tem filtragem obrigatoria de egress conforme excecao Orbi aprovada. O workflow de resolucao emitiu avisos nao bloqueantes de deprecacao do ElementTree; foi preparada correcao minima para substituir testes de verdade de Element por comparacao explicita com `None`.
