@@ -116,7 +116,7 @@ Os valores de status são `0` (não iniciado), `1` (em andamento) e `2` (conclu�
 
 ## Testes
 
-Execute em uma máquina autorizada com acesso controlado ao NuGet:
+Os testes são executados no runner efêmero hospedado pelo GitHub depois da revisão dos lockfiles. Esta exceção do Orbi não autoriza restore ou execução de dependências NuGet no notebook. Para validação local posterior, siga `docs/DEVOPS_DELIVERY.md` e obtenha autorização específica.
 
 ```bash
 dotnet test tests/Orbi.Tests/Orbi.Tests.csproj
@@ -126,19 +126,18 @@ A suíte cobre regras de negócio de cursos e validação do status de progresso
 
 ## CI, artefato e segurança
 
-O workflow `ci.yml` é executado em push e pull request. Ele restaura dependências com a auditoria NuGet do SDK, falha quando o feed de auditoria não responde ou há alerta conhecido em dependências diretas/transitivas, compila, executa testes, publica o resultado da aplicação como artefato e constrói uma imagem Docker identificada pelo SHA do commit.
+Os workflows `nuget-resolve.yml`, `ci.yml` e `codeql.yml` são manuais e gated. Primeiro, `Resolve Orbi NuGet dependencies` resolve as versões existentes em runner hospedado e produz lockfiles candidatos, sem compilar nem executar testes. Uma pessoa revisa o grafo e os lockfiles; depois de integrar os lockfiles revisados, CI e CodeQL usam restore travado e só então compilam/testam. Nenhum cache de pacotes é compartilhado entre runs. Os detalhes de bootstrap e aprovações estão em [`docs/DEVOPS_DELIVERY.md`](docs/DEVOPS_DELIVERY.md).
 
-O workflow `codeql.yml` prepara e compila o projeto C# antes da análise CodeQL. O workflow `publish.yml` testa a revisão da tag e só então publica a imagem versionada no GitHub Container Registry (GHCR), com permissões de escrita limitadas ao job de publicação.
+O workflow `codeql.yml` prepara e compila o projeto C# antes da análise CodeQL. `publish.yml` separa construção e testes da publicação: apenas o job de publicação recebe `packages:write`, após aprovação no ambiente protegido. Todos exigem dispatch na `main` e variáveis de aprovação configuradas no fork; não há execução ou publicação automática nesta proposta local.
 
 NuGet alerta sobre dependências vulneráveis durante a restauração. O CodeQL analisa o código-fonte. `.env` é ignorado pelo Git e a configuração de banco é injetada pelo Compose; use somente valores sintéticos nesta demonstração.
 
 ## Entrega e rollback
 
-Após revisão e aprovação do PR, crie uma tag de versão e envie-a para disparar a publicação:
+Após a revisão dos lockfiles e dos workflows, merge autorizado e aprovação específica para publicar, despache `Publish Orbi image` em `main` com uma versão (por exemplo `v1.0.0`). O primeiro job constrói a imagem; o segundo, separado e protegido, publica no GHCR. Não use tag Git como gatilho automático:
 
 ```bash
-git tag v1.0.0
-git push origin v1.0.0
+gh workflow run publish.yml --ref main -f version=v1.0.0
 ```
 
 A imagem conserva as tags legíveis da versão (`v1.0.0`) e `latest`; o resumo do workflow registra também `ghcr.io/marcos314159/orbi-mvp/orbi-api@sha256:…`. Implante sempre usando esse valor completo de digest em `ORBI_IMAGE`, depois execute `docker compose pull` e `docker compose up -d --no-build`. Para atualizar ou reverter, escolha o digest registrado para a versão desejada, altere `.env`, baixe e recrie o serviço. Tags ajudam a localizar versões, mas podem mudar; o digest fixa o manifesto exato publicado. O volume `orbi_data` preserva os dados do PostgreSQL. Como o MVP usa `EnsureCreated`, mudanças incompatíveis de esquema exigem planejamento antes de reutilizar dados em outra versão.

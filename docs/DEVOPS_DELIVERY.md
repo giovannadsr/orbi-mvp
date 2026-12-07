@@ -2,7 +2,7 @@
 
 ## Objetivo e limites
 
-Concluir a entrega acadêmica na API existente, preservando o frontend e os contratos atuais. Usar somente dados sintéticos e mudanças proporcionais. Sem push, merge, ativação de workflows, publicação no GHCR ou deploy nesta rodada.
+Concluir a entrega acadêmica na API existente, preservando o frontend e os contratos atuais. Usar somente dados sintéticos e mudanças proporcionais. As alterações descritas aqui são propostas locais; sem push, merge, execução de workflow, publicação no GHCR ou deploy nesta rodada.
 
 ## Critérios verificáveis
 
@@ -23,9 +23,9 @@ Concluir a entrega acadêmica na API existente, preservando o frontend e os cont
 ## Tarefas, ordem e dependências
 
 1. **T1 — Fundação e baseline:** branch exclusiva, inventário do projeto, revisão dos workflows e configuração, adoção byte-verificada da Foundation `4f1ead8` concluída.
-2. **T2 — Regressão do enum:** teste e correção estão em commits separados; a execução da suíte e a demonstração hospedada estão bloqueadas por restore NuGet não controlado.
+2. **T2 — Regressão do enum:** teste e correção estão em commits separados; a execução aguarda a resolução inicial, revisão dos lockfiles e autorização do job de execução.
 3. **T3 — Disponibilidade e execução:** health check de prontidão, Compose e Dockerfile, `.dockerignore`, configuração e logs. Docker Engine indisponível impede validação em containers.
-4. **T4 — CI e supply chain:** CodeQL com build C#, permissões e publicação por tag, auditoria de dependências. Mudanças ficam locais como propostas; ativação e execução hospedada aguardam aprovação.
+4. **T4 — CI e supply chain:** CodeQL com build C#, permissões mínimas, auditoria e publicação em jobs separados; workflows locais são manuais e gated por ambiente/variável remotos.
 5. **T5 — Documentação e evidências:** instruções reproduzíveis, imagem sem compilação local, rollback, falha de banco, limitações e checklist acadêmico.
 6. **T6 — Verificação/revisão:** checks locais, diff/segredos e revisão independente. Sem um revisor independente, registrar a limitação e deixar integração pendente.
 
@@ -36,15 +36,16 @@ Risco global médio; workflows ativos e dependências externas têm gates adicio
 - Estado inicial: clone limpo em `main`, HEAD `50954a3862664475d880ac7968d721b2de1e9b66`; `origin` é o fork `marcos314159/orbi-mvp`, `upstream` é `giovannadsr/orbi-mvp`.
 - Branch local `devops/integration-delivery` criada após liberação do sandbox para escrever a ref em `.git`. Worktree separada não foi criada porque não está dentro das raízes graváveis.
 - .NET SDK `10.0.400` confirmado. Docker Engine indisponível: pipe `dockerDesktopLinuxEngine` ausente.
-- CodeQL foi configurado sem etapa de compilação/autobuild; análise C# precisa da etapa `github/codeql-action/autobuild@v3` entre init e analyze.
+- CodeQL no baseline falhava porque a análise C# não recebia build. A proposta atual usa modo manual, restore travado e compilação explícita antes de analyze.
 - No baseline, o health check usava apenas `AddHealthChecks()` vazio; a proposta agora consulta a conexão ao banco.
 - No baseline, `ProgressService.UpdateAsync` aceitava valores fora de `ProgressStatus`; `fa59db2` adicionou a validação e resposta 400. A regressão ainda não foi executada.
 - Foundation verificada e adotada: `4f1ead89d350937e89bf408089f5b813b0e7ae66`. O quickstart, a governança, skills, templates, gates e acompanhamento foram consultados; adoção repetida confirmou igualdade dos bytes. Kit e estado local permanecem ignorados pelo Git do Orbi.
 - Spec Kit não foi instalado: a Foundation já oferece templates de especificação/aceitação/issue e mecanismos próprios de tarefas e handoff; outra metodologia duplicaria planejamento e acompanhamento.
-- Não há `.nupkg`, `project.assets.json`, `packages.lock.json` ou cache NuGet no clone. O `sfw` Free instalado não cobre NuGet (o suporte é npm/yarn/pnpm, pip/uv e Cargo; NuGet exige Socket Enterprise). O operador confirmou que não há firewall/mirror aprovado e pediu para não contornar. Restore, build e testes locais bloqueados até avaliação de alternativa controlada.
-- NuGet Audit nativo do SDK .NET 10 configurado para consultar dependências diretas/transitivas e falhar se o feed de auditoria estiver indisponível ou houver qualquer alerta NU1900–NU1905. A validação hospedada ainda não foi executada.
-- Workflows editados são propostas locais. Antes de ativá-los, o repositório consumidor precisa de controle não contornável que vincule aprovação de dependências ao conjunto exato de arquivos da revisão; a auditoria do NuGet não substitui um firewall de pacotes.
-- Antes de usar publicação, configure revisão/CI obrigatórios para `main` e proteção para tags `v*`; esses controles externos não foram conferidos nem alterados.
+- Não há `.nupkg`, `project.assets.json`, `packages.lock.json` ou cache NuGet no clone. O `sfw` Free instalado não cobre NuGet. O responsável aprovou uma exceção somente para runners GitHub hospedados/efêmeros, aceitando egress não filtrado; isso não autoriza operações NuGet no notebook nem altera a Foundation.
+- NuGet Audit está configurado nos projetos para dependências diretas/transitivas; NU1900–NU1905 são erros. `NuGet.Config` exige nuget.org, assinatura e fonte de auditoria oficial. Lockfiles ainda não existem: só o workflow manual de resolução pode gerá-los.
+- `scripts/verify-nuget-policy.py` confere, antes de restore, fontes, modo de assinatura e o conjunto de fingerprints configurado contra o índice oficial vivo do nuget.org; divergência ou ausência de assinatura de repositório interrompe o job.
+- Workflows de CI, resolução, CodeQL e publicação usam `workflow_dispatch`, condicionados à branch `main`, variáveis externas de aprovação e ambientes protegidos. As variáveis/ambientes, revisores e proteção de branch ainda não foram configurados nem conferidos remotamente.
+- A execução em runners padrão não restringe o egress por host. O NuGet também pode consultar o feed de auditoria e URLs de CRL/OCSP dos certificados; a exceção aprovada aceita esse risco durante os jobs gated.
 - CodeGraph não tem `graphify-out/graph.json` neste clone; não gerar estado de ferramenta no produto sem necessidade.
 
 ### Atualização desta rodada
@@ -54,9 +55,9 @@ Risco global médio; workflows ativos e dependências externas têm gates adicio
 - Commits locais: `147042f` adiciona apenas o teste para enum inválido; `fa59db2` adiciona apenas a validação no serviço e converte a exceção para HTTP 400.
 - A falha do teste é esperada pela implementação original (que persistia o valor `999`); ela não foi executada localmente nem no GitHub Actions por falta de restore aprovado e push autorizado. Os commits distintos permanecem preservados.
 - Evidências públicas anteriores à branch: [CI verde com artefato no commit base](https://github.com/marcos314159/orbi-mvp/actions/runs/47690316549) e [CodeQL reprovado no commit base](https://github.com/marcos314159/orbi-mvp/actions/runs/47690316472). Não são evidência desta proposta local.
-- O resumo do CI base também registrou aviso de depreciação do Node 20 para checkout/setup-dotnet/upload-artifact; a atualização dessas Actions fica para revisão de dependências, sem atualizar versões nesta rodada.
+- Os workflows de resolução, CI, CodeQL e publicação usam SHAs de releases oficiais verificados de checkout, setup-dotnet, upload/download-artifact e CodeQL (Node 24); esses pins e dependências de Actions exigem revisão no PR. O workflow opcional de Pages permanece fora do caminho NuGet, manual e gated por variável remota.
 - Mudanças de Compose, Dockerfile, health, workflows, NuGet Audit e README estão implementadas como propostas locais; ainda exigem revisão e verificações.
-- Workflows de CI, CodeQL e publicação continuam propostas locais; nenhuma execução ou publicação ocorreu.
+- Nenhum restore, build, teste do Orbi ou workflow ocorreu. A publicação está manual, com build/test/imagem sem credenciais separado do job `packages:write`.
 - Foundation workflow board `orbi-devops`: tarefas locais de loopback/digest e avaliação NuGet concluídas; `runtime_validation` bloqueada por `human_required` (aprovação NuGet e Engine disponíveis). Estado SQLite é local e ignorado no Git.
 - Revisão independente não realizada nesta rodada. Os checks e a leitura do diff feitos pelo executor não contam como aceite; um revisor precisa avaliar `faa2a3e7c87d15bd3f8db2bb5e73ee02931b3731` sem receber a justificativa do executor.
 
@@ -89,10 +90,10 @@ Risco global médio; workflows ativos e dependências externas têm gates adicio
 
 ## Bloqueios e retomada
 
-- Adoção da Foundation `4f1ead8` concluída após conferência de integridade/procedência e autorização do responsável. Restore NuGet segue bloqueado: não há cache offline completo nem firewall/mirror aprovado; a alternativa controlada foi proposta sem contornar a política.
+- Adoção da Foundation `4f1ead8` concluída após conferência de integridade/procedência e autorização do responsável. A exceção Orbi para runners hospedados foi aprovada, mas nenhum workflow foi enviado ou executado.
 - Docker Engine indisponível; condição para desbloquear validação Compose/imagem: iniciar Docker Desktop Engine autorizado.
-- Push, PR, Actions hospedado, GHCR e deploy não autorizados nesta execução.
-- Próxima retomada: solicitar em conjunto autorização para consulta controlada de signers e restore inicial isolado; depois, após revisão dos lockfiles/hashes, autorização separada para build/test. Para a demonstração do Actions, preparar branch de demonstração a partir de commit que já contenha o workflow (`1f41014` ou sucessor): registrar um commit que reintroduza apenas a condição inválida, executar CI vermelha e então um commit de correção para CI verde. Os commits originais `147042f` e `fa59db2` permanecem intactos. Iniciar Docker Engine para validar Compose; publicar/testar imagem por digest somente após aprovação própria.
+- Push, PR/merge, configurações remotas, dispatch, restore, build/test, GHCR e deploy continuam sem autorização operacional específica.
+- Próximo passo: solicitar em conjunto autorização para (a) push da branch do fork e abertura de PR, (b) revisão independente e merge após aprovação, (c) configurar variáveis/ambientes protegidos somente no fork, e (d) dispatch de `Resolve Orbi NuGet dependencies` em `main`. A resolução só gera lockfiles e relatório; não compila nem executa testes. Revisão posterior dos lockfiles e aprovação de execução continuam gates separados. Os commits originais `147042f` e `fa59db2` permanecem intactos para demonstração CI futura.
 
 ## Limitações observadas da Foundation
 
@@ -101,54 +102,55 @@ Risco global médio; workflows ativos e dependências externas têm gates adicio
 - O grafo CodeGraph esperado não existe neste clone. Evitei gerar arquivos internos da ferramenta no repositório.
 - O quadro de tarefas funciona para andamento e bloqueios, mas o mecanismo de manifesto/handoff aceita apenas uma lista fechada de arquivos internos do kit. A tentativa de registrar arquivos Orbi retornou `invalid_selection`; sem alterar a política da Foundation, o handoff formal não pode incluir o estado do projeto. O próximo ponto está documentado neste arquivo e no board local.
 
-## Alternativa controlada para dependências NuGet
+## Exceção Orbi e procedimento NuGet em runners hospedados
 
-O SDK instalado (`10.0.400`) oferece `dotnet restore --configfile`, `--packages`, `--no-http-cache`, `--use-lock-file` e `--locked-mode`; também oferece `dotnet nuget trust` e `dotnet nuget verify --all`. Não executei restore ou comandos contra pacotes.
+A exceção aprovada é exclusiva do Orbi: permite consultas e resolução de dependências existentes em runners GitHub hospedados e efêmeros, aceitando egress sem filtragem obrigatória. Não altera a política da Foundation e não autoriza restore, build ou execução NuGet no notebook. Nenhum cache de pacotes é reutilizado entre runs.
 
-| Controle | Disponível | Limite |
-| --- | --- | --- |
-| Fonte e source mapping | NuGet.Config suporta `<clear/>`, fontes explícitas e `packageSourceMapping` no NuGet 6+. | Mapping filtra restore/install/update, não é inspeção antimalware; operações de metadados podem consultar fontes. |
-| Assinatura | `signatureValidationMode=require` e `trustedSigners`; o SDK verifica assinaturas e pode exigir signers autorizados. | Assinatura confirma integridade/origem, não benignidade. Trust/fingerprints exigem revisão. |
-| Auditoria | NuGet Audit está habilitado nos projetos e NU1900–NU1905 são erros; lista vulnerabilidades transitivas com `dotnet list package --vulnerable --include-transitive`. | Só encontra advisories conhecidos na fonte de auditoria; não detecta malware ou comprometimento sem advisory. |
-| Lock e hash | `--use-lock-file` cria fechamento transitivo e content hashes; `--locked-mode` rejeita divergência. `verify --all` também mostra content hash. | Lock e hash podem ser alterados junto ao projeto; precisam de revisão/aprovação dos arquivos exatos. |
-| Isolamento | `--packages` permite cache descartável dedicado. | SDK não fornece sandbox de processos nem filtro de rede; build/test executam targets, analyzers e código de dependências. |
+### Fonte e signers
 
-Essas camadas melhoram reprodutibilidade, identidade, integridade e auditoria, mas não são equivalentes ao Socket Firewall: não interceptam todos os downloads para classificar pacotes maliciosos nem bloqueiam pacotes sem advisory.
+`NuGet.Config` limita pacotes a `https://api.nuget.org/v3/index.json`, usa o feed de auditoria `https://data.nuget.org/v3/index.json`, mapeia `*` para a única fonte e define `signatureValidationMode=require`. Os três fingerprints SHA-256 do signer de repositório nuget.org publicados pela documentação oficial Microsoft são:
 
-### Procedimento candidato, sujeito a aprovações
+| SHA-256 | Validade publicada |
+| --- | --- |
+| `0E5F38F57DC1BCC806D8494F4F90FBCEDD988B46760709CBEEC6F4219AA6157D` | 2018–2021; assinaturas históricas com timestamp válido |
+| `5A2901D6ADA3D18260B9C6DFE2133C95D74B9EEF6AE0E5DC334C8454D1477DF4` | 2021–2024; assinaturas históricas com timestamp válido |
+| `1F4B311D9ACC115C8DC8018B5A49E00FCE6DA8E2855F9F014CA6F34570BC482D` | 2024–2027 |
 
-Escopo: referências existentes em `src/Orbi.Api/Orbi.Api.csproj` e `tests/Orbi.Tests/Orbi.Tests.csproj`, e todo o fechamento transitivo. Não adicionar nem atualizar versões.
+Antes de cada restore, `scripts/verify-nuget-policy.py` consulta o service index e seu recurso oficial `RepositorySignatures/5.0.0`, exige `allRepositorySigned=true` e compara o conjunto vivo de fingerprints com `NuGet.Config`. Mudança, fonte extra, fingerprint extra ou divergência falha antes do restore. A documentação define esse recurso como lista oficial de certificados do repositório; a confirmação contra o endpoint vivo ocorrerá no runner antes do primeiro download. [NuGet: repositório de assinaturas e fingerprints](https://learn.microsoft.com/en-us/nuget/api/repository-signatures-resource), [NuGet: configuração e signers confiáveis](https://learn.microsoft.com/en-us/nuget/reference/nuget-config-file)
 
-1. Em clone/worktree descartável, sem credenciais, perfil pessoal, cache global ou dados reais, preparar `NuGet.Config`: limpar fontes herdadas; apenas `https://api.nuget.org/v3/index.json`; mapear IDs de pacote para essa fonte; usar `https://data.nuget.org/v3/index.json` para auditoria; exigir assinaturas. Não aceitar signers por TOFU: obter e revisar fingerprints por canal oficial antes de declarar confiança.
-2. Com autorização para consulta de metadados, obter a lista de signers e revisar alterações em `NuGet.Config`:
+O SDK é fixado em `global.json` como **10.0.400**, sem roll-forward; Docker usa também a imagem SDK `10.0.400`. Ambos os projetos habilitam `RestorePackagesWithLockFile`. NU1900–NU1905 são erros e Audit cobre a árvore transitiva. O `verify --all` verifica assinatura e conteúdo de cada `.nupkg` baixado; lockfiles registram versões e content hashes. Assinatura/hash/lock não certificam que o código é benigno.
 
-   ```powershell
-   dotnet nuget trust source nuget.org --source-url https://api.nuget.org/v3/index.json --configfile .\NuGet.Config
-   dotnet nuget trust list --configfile .\NuGet.Config
-   ```
+### Inicialização no fork
 
-   Parar se os pacotes atuais não atenderem à política de assinatura; não relaxar para `accept` sem nova aprovação.
-3. Com autorização específica para resolução/download, restaurar somente o projeto de testes e sua referência à API, sem build ou execução de targets:
+`workflow_dispatch` só pode iniciar um workflow disponível na branch padrão. Portanto, o primeiro push é apenas a branch de trabalho para revisão; não se tenta despachar desde ela. Os workflows editados são manuais e os jobs NuGet só rodam em `main` com variáveis externas `ORBI_NUGET_RESOLUTION_ENABLED=approved` ou `ORBI_NUGET_EXECUTION_ENABLED=approved`. Sem essas variáveis, os jobs são ignorados. O gate de ambiente exige aprovação por run e mostra o commit selecionado.
 
-   ```powershell
-   dotnet restore tests/Orbi.Tests/Orbi.Tests.csproj --configfile .\NuGet.Config --use-lock-file --packages .\.nuget\packages --no-http-cache
-   ```
+Procedimento: abrir PR no **fork `marcos314159/orbi-mvp`**, revisar a alteração exata por revisor independente, aprovar/mesclar, configurar no fork os ambientes `orbi-nuget-resolution`, `orbi-nuget-execution` e `orbi-ghcr-publication` com revisores obrigatórios e prevenção de autoaprovação, e somente então despachar o workflow `Resolve Orbi NuGet dependencies` em `main`. O workflow protegido faz checkout do `github.sha` aprovado com `persist-credentials: false`, `contents: read`, runner `ubuntu-24.04`, SDK 10.0.400, sem secrets pessoais e sem cache.
 
-4. Revisar manifests, configuração, lockfiles, dependências diretas/transitivas, hashes, signers e advisories. Verificar pacotes e vulnerabilidades:
+O workflow de resolução roda somente:
 
-   ```powershell
-   Get-ChildItem .\.nuget\packages -Recurse -Filter *.nupkg | ForEach-Object { dotnet nuget verify $_.FullName --all --configfile .\NuGet.Config; if ($LASTEXITCODE -ne 0) { throw "Falha ao verificar pacote" } }
-   dotnet list tests/Orbi.Tests/Orbi.Tests.csproj package --vulnerable --include-transitive
-   ```
+```bash
+python3 scripts/verify-nuget-policy.py NuGet.Config
+dotnet restore tests/Orbi.Tests/Orbi.Tests.csproj \
+  --configfile NuGet.Config \
+  --use-lock-file \
+  --packages "$RUNNER_TEMP/orbi-nuget" \
+  --no-http-cache
+dotnet nuget verify <cada-nupkg-baixado> --all --configfile NuGet.Config
+dotnet list tests/Orbi.Tests/Orbi.Tests.csproj package --vulnerable --include-transitive
+```
 
-5. Solicitar revisão humana dos hashes exatos de `.csproj`, configuração e lockfiles. Somente após aprovar execução, rodar em ambiente descartável sem rede e credenciais:
+Ele exige lockfiles de API e testes, assina/verifica e audita, e oferece como artefato temporário somente os lockfiles e um relatório de hashes. Não executa build/test nem grava no Git. Uma pessoa revisa o grafo transitivo e commita os lockfiles; os hashes no relatório são evidência auxiliar, **não** aprovação independente. A aprovação independente vem da revisão/branch protection e da aprovação de ambiente associadas ao run e commit em `main`.
 
-   ```powershell
-   dotnet restore tests/Orbi.Tests/Orbi.Tests.csproj --configfile .\NuGet.Config --locked-mode --packages .\.nuget\packages --no-http-cache
-   dotnet test tests/Orbi.Tests/Orbi.Tests.csproj --configuration Release --no-restore
-   dotnet build src/Orbi.Api/Orbi.Api.csproj --configuration Release --no-restore
-   ```
+Após nova revisão e merge do commit que contém lockfiles, os workflows `Orbi CI` e `CodeQL` são despachados manualmente em `main`. Cada um usa runner novo, verifica o SHA dos arquivos em checkout, compara signers vivos, restaura com `--locked-mode` em `$RUNNER_TEMP`, sem HTTP cache, verifica assinaturas/auditoria e só então compila/testa (`--no-restore`). Não há `actions/cache` nem pacote persistido entre revisões. A resolução inicial e a execução de código são aprovações separadas.
 
-   Teste/build executam código; lockfiles e assinaturas não substituem aprovação para essa execução.
+### Docker e publicação separada
 
-GitHub Actions efêmero também mantém rede e executa código durante build/test, portanto não dispensa a política. Antes de habilitar workflows, um controle confiável fora do PR precisa vincular a aprovação aos hashes da revisão; proteger workflows/config/manifests/locks; evitar segredos e credenciais de checkout nos jobs de resolução/teste; não compartilhar cache entre revisões não aprovadas; usar restore locked e `--no-restore` nas etapas seguintes. O workflow atual e o Dockerfile ainda restauram sem esse regime, por isso nenhum push/CI remoto foi feito.
+O Dockerfile copia `global.json`, `NuGet.Config` e o lockfile da API e usa `dotnet restore --locked-mode --no-http-cache`; a imagem não constrói até o lockfile revisado existir. O workflow de publicação é manual: o primeiro job restaura/verifica/testa e constrói/salva a imagem sem permissão de escrita; o job `publish` não faz checkout nem executa build, recebe apenas o artefato do mesmo run e tem `packages:write` somente após aprovação em `orbi-ghcr-publication`. O SHA-256 do tar é conferido antes do push. A Pages também deixou de executar por push e requer dispatch/variável própria.
+
+### Limitações e riscos residuais
+
+- O SDK e `NuGet.Config` restringem as fontes usadas pelo cliente NuGet, mas não filtram o egress do runner. O build/test ou targets de projeto podem tentar acessar outros hosts; a exceção aceita esse risco em jobs aprovados, sem secrets pessoais e em hosts efêmeros.
+- O NuGet pode acessar `data.nuget.org` para advisories e URLs CRL/OCSP de certificados (incluindo HTTP) durante verificação. Não se deve interpretar “fonte única de pacotes” como “tráfego de rede para um único host”.
+- Source mapping não é antimalware; assinatura, content hash e lockfile não provam benignidade; auditoria cobre advisories conhecidos. Actions fixadas por SHA também precisam de revisão e manutenção.
+- `global.json` e a imagem base Docker exigem SDK 10.0.400. A construção Docker não pôde ser validada localmente porque o Engine está indisponível; a resolução, build, testes e workflows ainda não foram executados.
+- Revisão GitHub/ambientes são controles remotos fora do conteúdo do PR. Devem exigir revisor independente do último push, descartar aprovações obsoletas e impedir bypass administrativo. As variáveis e regras ainda precisam de configuração manual no fork; não foram alteradas nesta rodada.
