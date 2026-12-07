@@ -92,7 +92,7 @@ Risco global médio; workflows ativos e dependências externas têm gates adicio
 - Adoção da Foundation `4f1ead8` concluída após conferência de integridade/procedência e autorização do responsável. Restore NuGet segue bloqueado: não há cache offline completo nem firewall/mirror aprovado; a alternativa controlada foi proposta sem contornar a política.
 - Docker Engine indisponível; condição para desbloquear validação Compose/imagem: iniciar Docker Desktop Engine autorizado.
 - Push, PR, Actions hospedado, GHCR e deploy não autorizados nesta execução.
-- Próxima retomada: solicitar em conjunto autorização para consulta controlada de signers e restore inicial isolado; depois, após revisão dos lockfiles/hashes, autorização separada para build/test. Para Actions, autorizar push/PR em duas etapas, primeiro `147042f` (vermelho) e depois `fa59db2` (verde). Iniciar Docker Engine para validar Compose; publicar/testar imagem por digest somente após aprovação própria.
+- Próxima retomada: solicitar em conjunto autorização para consulta controlada de signers e restore inicial isolado; depois, após revisão dos lockfiles/hashes, autorização separada para build/test. Para a demonstração do Actions, preparar branch de demonstração a partir de commit que já contenha o workflow (`1f41014` ou sucessor): registrar um commit que reintroduza apenas a condição inválida, executar CI vermelha e então um commit de correção para CI verde. Os commits originais `147042f` e `fa59db2` permanecem intactos. Iniciar Docker Engine para validar Compose; publicar/testar imagem por digest somente após aprovação própria.
 
 ## Limitações observadas da Foundation
 
