@@ -194,3 +194,14 @@ The merge push created three real GitHub Actions runs, all completed as `skipped
 - [Docker workflow run 47740637029](https://github.com/marcos314159/orbi-mvp/actions/runs/47740637029) ? skipped; no restore or image artifact.
 
 These are not passing tests. `main` is now `46b20773ca7550bf91c5524d31b9c06e57592e85`; approved lockfiles and the push/PR workflow definitions are in the fork default branch. The execution variable remains absent until the red demonstration PR is ready. GHCR publication remains disabled. Next: enable only `ORBI_NUGET_EXECUTION_ENABLED=approved`, open the red demonstration PR, request the required environment approvals, and verify the test-specific failure before applying the fix.
+
+
+## First hosted red-branch attempt (2026-12-07)
+
+PR #3 [run set](https://github.com/marcos314159/orbi-mvp/pull/3) on head `71d2e6983e2be427f2312aff65a7040ba6c93339` passed SDK setup, signer policy, locked restore, package-signature verification, and vulnerability audit in all three workflows. It did **not** reach the regression test:
+
+- [Orbi CI run 47740839448](https://github.com/marcos314159/orbi-mvp/actions/runs/47740839448): `Build API` failed with `CS0161` at `src/Orbi.Api/Program.cs(5,1)`; `Run tests` skipped; no artifacts.
+- [CodeQL run 47740839342](https://github.com/marcos314159/orbi-mvp/actions/runs/47740839342): manual initialization succeeded, API build failed with the same `CS0161`, analyze skipped; no CodeQL analysis result.
+- [Docker workflow run 47740839364](https://github.com/marcos314159/orbi-mvp/actions/runs/47740839364): restore, signature verification, and audit passed; build/test failed at API build with the same `CS0161`; Docker build and upload skipped; publish job skipped.
+
+Cause: the top-level health-check branch returned integer values, causing the compiler to infer an integer entry point while the normal API path has no return value. The operational fix replaces those value returns with `Environment.ExitCode` assignments and a plain top-level `return`. This does not modify the progress regression or approved dependencies. No `fa59db2` correction has been reapplied. The next hosted execution must still fail specifically at the regression test before that correction is restored.
