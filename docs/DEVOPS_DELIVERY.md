@@ -173,3 +173,35 @@ CI, CodeQL e build Docker foram preparados para `push` e `pull_request` direcion
 Para que `pull_request` use o environment `orbi-nuget-execution`, a regra de branches do environment precisa incluir `refs/pull/*/merge` e manter o revisor humano obrigatorio, `prevent_self_review=false` e bypass administrativo bloqueado. A condicao do workflow limita a PRs cujo destino e `main` e cujo head pertence ao proprio fork. No GitHub, os workflows ainda aparecem como `disabled_manually`; o cliente `gh` local reportou token invalido e o canal de automacao do navegador nao iniciou. Portanto, nenhuma ativacao/configuracao remota foi alterada por este agente nesta etapa. A execucao so deve comecar depois de ativar os workflows `Orbi CI`, `CodeQL` e `Build and publish Orbi image`, definir `ORBI_NUGET_EXECUTION_ENABLED=approved` no fork e liberar a referencia de PR no environment; a aprovacao humana do environment continuara por run.
 
 Ainda nao ha evidencia de CI vermelho/verde, CodeQL ou build Docker. O vermelho deve ser confirmado como falha exclusiva do teste `UpdateAsync_RejectsUndefinedProgressStatus`; somente depois sera aplicada a correcao em commit separado e repetido o mesmo CI com lockfiles e configuracao inalterados. GHCR e deploy continuam fora desta autorizacao.
+
+## Gate remoto apos aprovacao dos lockfiles
+
+Em 2026-12-06, a branch `ci/hosted-devops-validation` foi enviada ao fork no commit vermelho `fb10756` (revert temporario de `fa59db2`); a correção original e o teste `147042f` continuam no historico. A branch de baseline com locks/workflows e a correção aplicada foi enviada no commit `b9f5bea` e aberta como [PR #2](https://github.com/marcos314159/orbi-mvp/pull/2). A revisao independente nao encontrou defeito concreto no diff; observou que a falha especifica ainda precisa de confirmacao pelo log real do runner.
+
+Os workflows remotos `Orbi CI`, `CodeQL` e `Publish Docker image` foram reativados. O environment `orbi-nuget-execution` aceita `main` e `refs/pull/*/merge`; manteve reviewer `marcos314159`, `prevent_self_review=false` e `can_admins_bypass=false`. A branch policy PR e necessaria para manter o gate humano nos runs `pull_request`. A variavel `ORBI_NUGET_EXECUTION_ENABLED` foi removida temporariamente para evitar execucao verde antes da demonstracao vermelha. A publicacao GHCR continua sem variavel e o workflow de Pages permanece desativado.
+
+O workflow atualizado ainda nao existe na branch padrao: PR #2 segue aberto. Nao houve run novo de CI/CodeQL/Docker para a branch enviada; a consulta de runs para `b9f5bea` retornou lista vazia. A tentativa de merge do PR #2 foi rejeitada pelo auto-review por considerar o merge de `main` uma mudanca remota significativa sem autorizacao explicita para aquele PR. Nenhum merge ocorreu e `main` nao foi alterada por comando direto. Proximo gate: autorizacao explicita do merge do [PR #2](https://github.com/marcos314159/orbi-mvp/pull/2); depois disso, restaurar a variavel de execucao, abrir a PR da branch vermelha, aguardar as aprovacoes do environment e confirmar o log da falha antes do commit corretivo.
+
+
+## PR #2 README corrections and integration baseline (2026-12-07)
+
+PR #2 [merged into the fork](https://github.com/marcos314159/orbi-mvp/pull/2) at `46b20773ca7550bf91c5524d31b9c06e57592e85` after explicit authorization. The README follow-up commit was `2c6ed35cde7cd74650141b1df820e3cddb2407c0`: removed the local `docker build` alternative and replaced unsupported `docker compose ps --wait` with `docker compose start --wait database`, followed by `docker compose ps`. Both review threads are resolved.
+
+The merge push created three real GitHub Actions runs, all completed as `skipped` because `ORBI_NUGET_EXECUTION_ENABLED` was absent:
+
+- [Orbi CI run 47740637101](https://github.com/marcos314159/orbi-mvp/actions/runs/47740637101) ? skipped; no restore, build, tests, or artifact.
+- [CodeQL run 47740637035](https://github.com/marcos314159/orbi-mvp/actions/runs/47740637035) ? skipped; no analysis.
+- [Docker workflow run 47740637029](https://github.com/marcos314159/orbi-mvp/actions/runs/47740637029) ? skipped; no restore or image artifact.
+
+These are not passing tests. `main` is now `46b20773ca7550bf91c5524d31b9c06e57592e85`; approved lockfiles and the push/PR workflow definitions are in the fork default branch. The execution variable remains absent until the red demonstration PR is ready. GHCR publication remains disabled. Next: enable only `ORBI_NUGET_EXECUTION_ENABLED=approved`, open the red demonstration PR, request the required environment approvals, and verify the test-specific failure before applying the fix.
+
+
+## First hosted red-branch attempt (2026-12-07)
+
+PR #3 [run set](https://github.com/marcos314159/orbi-mvp/pull/3) on head `71d2e6983e2be427f2312aff65a7040ba6c93339` passed SDK setup, signer policy, locked restore, package-signature verification, and vulnerability audit in all three workflows. It did **not** reach the regression test:
+
+- [Orbi CI run 47740839448](https://github.com/marcos314159/orbi-mvp/actions/runs/47740839448): `Build API` failed with `CS0161` at `src/Orbi.Api/Program.cs(5,1)`; `Run tests` skipped; no artifacts.
+- [CodeQL run 47740839342](https://github.com/marcos314159/orbi-mvp/actions/runs/47740839342): manual initialization succeeded, API build failed with the same `CS0161`, analyze skipped; no CodeQL analysis result.
+- [Docker workflow run 47740839364](https://github.com/marcos314159/orbi-mvp/actions/runs/47740839364): restore, signature verification, and audit passed; build/test failed at API build with the same `CS0161`; Docker build and upload skipped; publish job skipped.
+
+Cause: the top-level health-check branch returned integer values, causing the compiler to infer an integer entry point while the normal API path has no return value. The operational fix replaces those value returns with `Environment.ExitCode` assignments and a plain top-level `return`. This does not modify the progress regression or approved dependencies. No `fa59db2` correction has been reapplied. The next hosted execution must still fail specifically at the regression test before that correction is restored.
