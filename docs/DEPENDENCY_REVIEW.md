@@ -1,0 +1,21 @@
+# Revisão prévia das dependências NuGet
+
+Data da consulta: 2026-12-06. Escopo: somente referências diretas já presentes nos dois `.csproj`; nenhuma versão foi adicionada ou atualizada. A revisão de identidade, versão e metadados públicos não equivale à aprovação do código dos pacotes.
+
+| Projeto | Pacote e versão fixada | Identidade/procedência publicada no NuGet | Compatibilidade/observação |
+| --- | --- | --- | --- |
+| API | `Microsoft.EntityFrameworkCore.Design` 10.0.8 | Prefixo reservado Microsoft; proprietário Microsoft | Alvo .NET 10. `PrivateAssets=all`; inclui dependências transitivas necessárias ao design/restore. [Ficha NuGet](https://www.nuget.org/packages/Microsoft.EntityFrameworkCore.Design/10.0.8) |
+| API | `Microsoft.OpenApi` 2.7.5 | Prefixo reservado Microsoft | Ficha oficial NuGet indica suporte a .NET 8 e .NET Standard compatível com .NET 10. Versão mantida como existente. [Ficha NuGet](https://www.nuget.org/packages/Microsoft.OpenApi/2.7.5) |
+| API | `Npgsql.EntityFrameworkCore.PostgreSQL` 10.0.1 | Proprietários publicados: `roji`, `Npgsql` | Pacote PostgreSQL/EF Core para .NET 10. Há versões posteriores no feed, mas não foram propostas atualizações. [Ficha NuGet](https://www.nuget.org/packages/Npgsql.EntityFrameworkCore.PostgreSQL/10.0.1) |
+| API | `Swashbuckle.AspNetCore` 10.1.7 | Proprietário publicado: `domaindrivendev` | Documentação OpenAPI para ASP.NET Core; ficha lista ativos `net10.0` e dependências Swashbuckle correlatas. [Ficha NuGet](https://www.nuget.org/packages/Swashbuckle.AspNetCore/10.1.7) |
+| Testes | `Microsoft.NET.Test.Sdk` 17.14.1 | Prefixo reservado Microsoft; proprietários Microsoft e vstest | Infraestrutura de teste; para `net8.0`, a ficha lista `Microsoft.CodeCoverage` e `Microsoft.TestPlatform.TestHost`. [Ficha NuGet](https://www.nuget.org/packages/Microsoft.NET.Test.Sdk/17.14.1) |
+| Testes | `Microsoft.EntityFrameworkCore.InMemory` 10.0.8 | Prefixo reservado Microsoft; proprietários Microsoft/EntityFramework | Compatível com .NET 10. A própria ficha alerta que o provider InMemory não é recomendado como substituto de banco relacional em testes; resultados não provam equivalência com PostgreSQL. [Ficha NuGet](https://www.nuget.org/packages/Microsoft.EntityFrameworkCore.InMemory/10.0.8) |
+| Testes | `xunit` 2.9.3 | Prefixo reservado; proprietário publicado `xunit` | **Depreciado/legado e sem manutenção de funcionalidades**; a ficha informa que só receberá correções de segurança. Registrado como risco conhecido; a versão fica inalterada para não ampliar escopo. [Ficha NuGet](https://www.nuget.org/packages/xunit/2.9.3) |
+| Testes | `xunit.runner.visualstudio` 3.1.5 | Proprietário publicado `xunit` | Adaptador de descoberta/execução para Visual Studio Test Platform; ficha e versão oficial. `PrivateAssets=all` evita propagar o adaptador como dependência pública. [Ficha NuGet](https://www.nuget.org/packages/xunit.runner.visualstudio/3.1.5) |
+
+## Limites antes da resolução
+
+- Não há lockfiles nem grafo transitivo resolvido. Assim, não é possível identificar aqui todas as versões efetivas, hashes NuGet, assinaturas de cada pacote, alertas herdados, packages auxiliares de build/analyzer ou divergências entre dependências de design, runtime e teste.
+- A ficha pública de cada pacote confirma a identidade registrada e os metadados listados; não prova que o conteúdo é benigno nem que a conta/publicação não foi comprometida. A exigência de assinatura do repositório, os signers confiáveis e `dotnet nuget verify --all` são verificações complementares no runner.
+- O índice oficial de vulnerabilidades NuGet respondeu com atualização `2026-12-06T05:44:42Z`; porém, sem restore e sem consumir o payload de advisories, esta revisão não declara a árvore sem vulnerabilidades. O resolver executará a auditoria SDK para a árvore completa e deve falhar em NU1900–NU1905. O artefato de lockfiles só pode ser aprovado depois de analisar o grafo e os avisos efetivos.
+- Acesso aos metadados oficiais consultados: [NuGet Gallery](https://www.nuget.org/) e [índice oficial de vulnerabilidades](https://api.nuget.org/v3/vulnerabilities/index.json). A resolução permanece restrita ao runner GitHub hospedado aprovado; nada foi baixado ou executado neste clone.
