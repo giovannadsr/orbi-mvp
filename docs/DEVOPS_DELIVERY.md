@@ -181,3 +181,16 @@ Em 2026-12-06, a branch `ci/hosted-devops-validation` foi enviada ao fork no com
 Os workflows remotos `Orbi CI`, `CodeQL` e `Publish Docker image` foram reativados. O environment `orbi-nuget-execution` aceita `main` e `refs/pull/*/merge`; manteve reviewer `marcos314159`, `prevent_self_review=false` e `can_admins_bypass=false`. A branch policy PR e necessaria para manter o gate humano nos runs `pull_request`. A variavel `ORBI_NUGET_EXECUTION_ENABLED` foi removida temporariamente para evitar execucao verde antes da demonstracao vermelha. A publicacao GHCR continua sem variavel e o workflow de Pages permanece desativado.
 
 O workflow atualizado ainda nao existe na branch padrao: PR #2 segue aberto. Nao houve run novo de CI/CodeQL/Docker para a branch enviada; a consulta de runs para `b9f5bea` retornou lista vazia. A tentativa de merge do PR #2 foi rejeitada pelo auto-review por considerar o merge de `main` uma mudanca remota significativa sem autorizacao explicita para aquele PR. Nenhum merge ocorreu e `main` nao foi alterada por comando direto. Proximo gate: autorizacao explicita do merge do [PR #2](https://github.com/marcos314159/orbi-mvp/pull/2); depois disso, restaurar a variavel de execucao, abrir a PR da branch vermelha, aguardar as aprovacoes do environment e confirmar o log da falha antes do commit corretivo.
+
+
+## PR #2 README corrections and integration baseline (2026-12-07)
+
+PR #2 [merged into the fork](https://github.com/marcos314159/orbi-mvp/pull/2) at `46b20773ca7550bf91c5524d31b9c06e57592e85` after explicit authorization. The README follow-up commit was `2c6ed35cde7cd74650141b1df820e3cddb2407c0`: removed the local `docker build` alternative and replaced unsupported `docker compose ps --wait` with `docker compose start --wait database`, followed by `docker compose ps`. Both review threads are resolved.
+
+The merge push created three real GitHub Actions runs, all completed as `skipped` because `ORBI_NUGET_EXECUTION_ENABLED` was absent:
+
+- [Orbi CI run 47740637101](https://github.com/marcos314159/orbi-mvp/actions/runs/47740637101) ? skipped; no restore, build, tests, or artifact.
+- [CodeQL run 47740637035](https://github.com/marcos314159/orbi-mvp/actions/runs/47740637035) ? skipped; no analysis.
+- [Docker workflow run 47740637029](https://github.com/marcos314159/orbi-mvp/actions/runs/47740637029) ? skipped; no restore or image artifact.
+
+These are not passing tests. `main` is now `46b20773ca7550bf91c5524d31b9c06e57592e85`; approved lockfiles and the push/PR workflow definitions are in the fork default branch. The execution variable remains absent until the red demonstration PR is ready. GHCR publication remains disabled. Next: enable only `ORBI_NUGET_EXECUTION_ENABLED=approved`, open the red demonstration PR, request the required environment approvals, and verify the test-specific failure before applying the fix.
