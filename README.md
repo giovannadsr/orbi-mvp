@@ -57,7 +57,6 @@ O ambiente Compose usa `Development` para habilitar Swagger, mas publica a porta
 
 O Compose exige uma referência em `ORBI_IMAGE`; o exemplo mostra o formato digest, que deve ser substituído pelo digest real do resumo de publicação. O pacote GHCR precisa estar público para `docker compose pull` sem login. Para pacote privado, autentique no GHCR antes de baixar usando um token de leitura guardado fora do repositório. Nunca inclua o token em `.env` ou no histórico do terminal.
 
-Para executar uma imagem construída localmente, use `docker build -t orbi-api:dev .`, defina `ORBI_IMAGE=orbi-api:dev` no `.env` e execute `docker compose up -d --no-build`. `.dockerignore` limita o contexto Docker aos arquivos da API.
 
 ### Indisponibilidade controlada do PostgreSQL
 
@@ -73,8 +72,8 @@ docker compose logs api database
 Restaure o banco e acompanhe a recuperação:
 
 ```bash
-docker compose start database
-docker compose ps --wait
+docker compose start --wait database
+docker compose ps
 curl -i http://127.0.0.1:8080/health
 ```
 
