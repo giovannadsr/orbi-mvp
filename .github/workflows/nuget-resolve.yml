@@ -61,14 +61,19 @@ jobs:
 
       - name: Prepare review-only lockfile artifact
         run: |
-          mkdir -p "$RUNNER_TEMP/nuget-review"
-          cp src/Orbi.Api/packages.lock.json tests/Orbi.Tests/packages.lock.json "$RUNNER_TEMP/nuget-review/"
+          mkdir -p "$RUNNER_TEMP/nuget-review/src/Orbi.Api" \
+            "$RUNNER_TEMP/nuget-review/tests/Orbi.Tests"
+          cp src/Orbi.Api/packages.lock.json \
+            "$RUNNER_TEMP/nuget-review/src/Orbi.Api/packages.lock.json"
+          cp tests/Orbi.Tests/packages.lock.json \
+            "$RUNNER_TEMP/nuget-review/tests/Orbi.Tests/packages.lock.json"
           {
             printf 'Reviewed source commit: %s\n' "$GITHUB_SHA"
             sha256sum NuGet.Config global.json \
               src/Orbi.Api/Orbi.Api.csproj \
               tests/Orbi.Tests/Orbi.Tests.csproj \
-              "$RUNNER_TEMP/nuget-review"/*.json
+              src/Orbi.Api/packages.lock.json \
+              tests/Orbi.Tests/packages.lock.json
           } > "$RUNNER_TEMP/nuget-review/review.txt"
           cat "$RUNNER_TEMP/nuget-review/review.txt" >> "$GITHUB_STEP_SUMMARY"
 
