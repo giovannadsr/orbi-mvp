@@ -60,7 +60,7 @@ function categoryIcon(category){return `<svg viewBox="0 0 24 24" fill="none" str
 
 // Integração com a API ASP.NET Core.
 // Para usar uma API publicada, substitua a URL abaixo por seu endereço HTTPS.
-const API_BASE_URL = window.ORBI_API_URL || "http://localhost:8080";
+const API_BASE_URL = window.ORBI_API_URL || "http://127.0.0.1:8080";
 let catalogCourses = [...COURSES];
 
 const $ = s => document.querySelector(s);

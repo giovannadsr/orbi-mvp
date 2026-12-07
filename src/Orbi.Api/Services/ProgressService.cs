@@ -11,6 +11,9 @@ public class ProgressService(OrbiDbContext db)
 
     public async Task<LearningProgress?> UpdateAsync(Guid courseId, ProgressStatus status)
     {
+        if (!Enum.IsDefined(status))
+            throw new ArgumentOutOfRangeException(nameof(status), "Status de progresso inválido.");
+
         var courseExists = await db.Courses.AnyAsync(c => c.Id == courseId);
         if (!courseExists) return null;
 

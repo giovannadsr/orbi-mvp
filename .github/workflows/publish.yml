@@ -1,23 +1,166 @@
-name: Publish Docker image
+name: Build and publish Orbi image
 
 on:
   push:
-    tags: ["v*"]
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version tag to publish (for example v1.0.0)
+        required: false
+        type: string
 
 permissions:
   contents: read
-  packages: write
 
 jobs:
-  publish:
-    runs-on: ubuntu-latest
+  build-image:
+    if: >-
+      vars.ORBI_NUGET_EXECUTION_ENABLED == 'approved' &&
+      ((github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+       (github.event_name == 'pull_request' && github.base_ref == 'main' && github.event.pull_request.head.repo.full_name == github.repository) ||
+       (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    environment:
+      name: orbi-nuget-execution
+      url: ${{ github.server_url }}/${{ github.repository }}/commit/${{ github.sha }}
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.version.outputs.value }}
+      archive_sha256: ${{ steps.archive.outputs.sha256 }}
     steps:
-      - uses: actions/checkout@v4
-      - name: Login no GitHub Container Registry
-        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
-      - name: Construir e publicar imagem
+      - name: Checkout reviewed default-branch commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Install exact .NET SDK
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: Validate version and verify live NuGet signer policy
+        id: version
+        env:
+          VERSION_INPUT: ${{ inputs.version }}
         run: |
-          IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}/orbi-api
-          docker build -t "$IMAGE:${GITHUB_REF_NAME}" -t "$IMAGE:latest" .
-          docker push "$IMAGE:${GITHUB_REF_NAME}"
-          docker push "$IMAGE:latest"
+          set -euo pipefail
+          test "$(dotnet --version)" = "10.0.400"
+          if [[ -n "$VERSION_INPUT" ]]; then
+            [[ "$VERSION_INPUT" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+            VALUE="$VERSION_INPUT"
+          else
+            VALUE="ci-${GITHUB_SHA:0:12}-${GITHUB_RUN_ID}"
+          fi
+          python3 scripts/verify-nuget-policy.py NuGet.Config
+          echo "value=$VALUE" >> "$GITHUB_OUTPUT"
+
+      - name: Require reviewed lockfiles
+        run: |
+          test -s src/Orbi.Api/packages.lock.json
+          test -s tests/Orbi.Tests/packages.lock.json
+
+      - name: Restore exact dependency graph
+        run: >-
+          dotnet restore tests/Orbi.Tests/Orbi.Tests.csproj
+          --configfile NuGet.Config
+          --locked-mode
+          --packages "$RUNNER_TEMP/orbi-nuget"
+          --no-http-cache
+
+      - name: Verify package signatures and vulnerability audit
+        shell: bash
+        run: |
+          set -euo pipefail
+          while IFS= read -r -d '' package; do
+            dotnet nuget verify "$package" --all --configfile NuGet.Config
+          done < <(find "$RUNNER_TEMP/orbi-nuget" -type f -name '*.nupkg' -print0)
+          dotnet list tests/Orbi.Tests/Orbi.Tests.csproj package --vulnerable --include-transitive
+
+      - name: Build API and run tests
+        run: |
+          dotnet build src/Orbi.Api/Orbi.Api.csproj --configuration Release --no-restore
+          dotnet test tests/Orbi.Tests/Orbi.Tests.csproj --configuration Release --no-restore
+
+      - name: Build image without shared Docker cache
+        env:
+          VERSION: ${{ steps.version.outputs.value }}
+        run: |
+          set -euo pipefail
+          IMAGE="ghcr.io/${GITHUB_REPOSITORY,,}/orbi-api"
+          docker build --no-cache -t "$IMAGE:$VERSION" -t "$IMAGE:latest" .
+          docker save "$IMAGE:$VERSION" "$IMAGE:latest" -o "$RUNNER_TEMP/orbi-image.tar"
+
+      - name: Hash image artifact
+        id: archive
+        run: |
+          SHA256=$(sha256sum "$RUNNER_TEMP/orbi-image.tar" | cut -d' ' -f1)
+          echo "sha256=$SHA256" >> "$GITHUB_OUTPUT"
+          {
+            printf 'Commit: `%s`\n\n' "$GITHUB_SHA"
+            printf 'Run: [%s/actions/runs/%s](%s/actions/runs/%s)\n\n' "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$GITHUB_RUN_ID"
+            printf 'Image archive artifact: `orbi-image-%s-%s`; SHA-256: `%s`.\n' "$GITHUB_SHA" "$GITHUB_RUN_ID" "$SHA256"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload image for the separate publish job
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: orbi-image-${{ github.sha }}-${{ github.run_id }}
+          path: ${{ runner.temp }}/orbi-image.tar
+          retention-days: 14
+
+  publish:
+    needs: build-image
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && vars.ORBI_GHCR_PUBLICATION_ENABLED == 'approved'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment:
+      name: orbi-ghcr-publication
+      url: ${{ github.server_url }}/${{ github.repository }}/commit/${{ github.sha }}
+    permissions:
+      actions: read
+      packages: write
+    steps:
+      - name: Download image artifact from this workflow run
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: orbi-image-${{ github.sha }}-${{ github.run_id }}
+          path: ${{ runner.temp }}/orbi-image
+
+      - name: Verify and load the exact image artifact
+        env:
+          EXPECTED_SHA256: ${{ needs.build-image.outputs.archive_sha256 }}
+        run: |
+          set -euo pipefail
+          echo "$EXPECTED_SHA256  $RUNNER_TEMP/orbi-image/orbi-image.tar" | sha256sum --check -
+          docker load --input "$RUNNER_TEMP/orbi-image/orbi-image.tar"
+
+      - name: Authenticate to GHCR
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_ACTOR: ${{ github.actor }}
+        run: echo "$GH_TOKEN" | docker login ghcr.io -u "$GH_ACTOR" --password-stdin
+
+      - name: Publish version and latest tags; record immutable digest
+        env:
+          VERSION: ${{ needs.build-image.outputs.version }}
+        run: |
+          set -euo pipefail
+          IMAGE="ghcr.io/${GITHUB_REPOSITORY,,}/orbi-api"
+          docker push "$IMAGE:$VERSION" 2>&1 | tee "$RUNNER_TEMP/push-version.log"
+          DIGEST=$(sed -nE 's/.*digest: (sha256:[0-9a-f]{64}) size:.*/\1/p' "$RUNNER_TEMP/push-version.log" | tail -n 1)
+          [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
+          docker push "$IMAGE:latest" 2>&1 | tee "$RUNNER_TEMP/push-latest.log"
+          LATEST_DIGEST=$(sed -nE 's/.*digest: (sha256:[0-9a-f]{64}) size:.*/\1/p' "$RUNNER_TEMP/push-latest.log" | tail -n 1)
+          [[ "$DIGEST" == "$LATEST_DIGEST" ]]
+          {
+            printf 'Reviewed source commit: `%s`\n\n' "$GITHUB_SHA"
+            printf 'Published version: `%s:%s`\n\n' "$IMAGE" "$VERSION"
+            printf 'Image digest: `%s@%s`\n\n' "$IMAGE" "$DIGEST"
+            printf 'Deploy with `ORBI_IMAGE=%s@%s`.\n' "$IMAGE" "$DIGEST"
+          } >> "$GITHUB_STEP_SUMMARY"

@@ -2,43 +2,103 @@ name: Orbi CI
 
 on:
   push:
-    branches: [main, develop]
+    branches: [main]
   pull_request:
     branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: orbi-ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build-test:
-    runs-on: ubuntu-latest
+    if: >-
+      vars.ORBI_NUGET_EXECUTION_ENABLED == 'approved' &&
+      ((github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+       (github.event_name == 'pull_request' && github.base_ref == 'main' && github.event.pull_request.head.repo.full_name == github.repository) ||
+       (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment:
+      name: orbi-nuget-execution
+      url: ${{ github.server_url }}/${{ github.repository }}/commit/${{ github.sha }}
+    permissions:
+      contents: read
     steps:
-      - name: Baixar código
-        uses: actions/checkout@v4
-
-      - name: Preparar .NET 10
-        uses: actions/setup-dotnet@v4
+      - name: Checkout reviewed default-branch commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          dotnet-version: 10.0.x
+          ref: ${{ github.sha }}
+          persist-credentials: false
 
-      - name: Restaurar dependências
-        run: dotnet restore tests/Orbi.Tests/Orbi.Tests.csproj
+      - name: Install exact .NET SDK
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
 
-      - name: Compilar API
+      - name: Check SDK and live NuGet signer policy
+        run: |
+          test "$(dotnet --version)" = "10.0.400"
+          python3 scripts/verify-nuget-policy.py NuGet.Config
+
+      - name: Require reviewed lockfiles
+        run: |
+          test -s src/Orbi.Api/packages.lock.json
+          test -s tests/Orbi.Tests/packages.lock.json
+
+      - name: Restore exact dependency graph
+        run: >-
+          dotnet restore tests/Orbi.Tests/Orbi.Tests.csproj
+          --configfile NuGet.Config
+          --locked-mode
+          --packages "$RUNNER_TEMP/orbi-nuget"
+          --no-http-cache
+
+      - name: Verify every downloaded package signature
+        shell: bash
+        run: |
+          set -euo pipefail
+          while IFS= read -r -d '' package; do
+            dotnet nuget verify "$package" --all --configfile NuGet.Config
+          done < <(find "$RUNNER_TEMP/orbi-nuget" -type f -name '*.nupkg' -print0)
+
+      - name: Check known NuGet vulnerabilities
+        run: dotnet list tests/Orbi.Tests/Orbi.Tests.csproj package --vulnerable --include-transitive
+
+      - name: Build API
         run: dotnet build src/Orbi.Api/Orbi.Api.csproj --configuration Release --no-restore
 
-      - name: Executar testes
+      - name: Run tests
         run: dotnet test tests/Orbi.Tests/Orbi.Tests.csproj --configuration Release --no-restore --logger "trx;LogFileName=tests.trx"
 
-      - name: Publicar artefato
-        run: dotnet publish src/Orbi.Api/Orbi.Api.csproj -c Release -o ./artifacts/api
-
-      - name: Guardar artefato
-        uses: actions/upload-artifact@v4
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: orbi-api-${{ github.sha }}
-          path: ./artifacts/api/
-          retention-days: 7
+          name: orbi-tests-${{ github.sha }}-${{ github.run_id }}
+          path: tests/Orbi.Tests/TestResults/*.trx
+          if-no-files-found: ignore
+          retention-days: 14
 
-      - name: Construir imagem Docker
-        run: docker build -t orbi-api:${{ github.sha }} .
+      - name: Publish API artifact
+        run: dotnet publish src/Orbi.Api/Orbi.Api.csproj --configuration Release --output "$RUNNER_TEMP/orbi-api" --no-restore
+
+      - name: Upload API artifact
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: orbi-api-${{ github.sha }}-${{ github.run_id }}
+          path: ${{ runner.temp }}/orbi-api/
+          retention-days: 14
+
+      - name: Record CI run evidence
+        if: always()
+        run: |
+          {
+            printf 'Commit: `%s`\n\n' "$GITHUB_SHA"
+            printf 'Run: [%s/actions/runs/%s](%s/actions/runs/%s)\n\n' "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$GITHUB_RUN_ID"
+            printf 'Test-result artifact: `orbi-tests-%s-%s` (if tests produced a TRX file).\n' "$GITHUB_SHA" "$GITHUB_RUN_ID"
+          } >> "$GITHUB_STEP_SUMMARY"
