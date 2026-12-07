@@ -40,7 +40,18 @@ jobs:
         run: echo "$GH_TOKEN" | docker login ghcr.io -u "$GH_ACTOR" --password-stdin
       - name: Construir e publicar imagem versionada
         run: |
+          set -euo pipefail
           IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}/orbi-api
+          TAG="$GITHUB_REF_NAME"
           docker build -t "$IMAGE:${GITHUB_REF_NAME}" -t "$IMAGE:latest" .
-          docker push "$IMAGE:${GITHUB_REF_NAME}"
-          docker push "$IMAGE:latest"
+          docker push "$IMAGE:$TAG" 2>&1 | tee "$RUNNER_TEMP/push-version.log"
+          DIGEST=$(sed -nE 's/.*digest: (sha256:[0-9a-f]{64}) size:.*/\1/p' "$RUNNER_TEMP/push-version.log" | tail -n 1)
+          [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
+          docker push "$IMAGE:latest" 2>&1 | tee "$RUNNER_TEMP/push-latest.log"
+          LATEST_DIGEST=$(sed -nE 's/.*digest: (sha256:[0-9a-f]{64}) size:.*/\1/p' "$RUNNER_TEMP/push-latest.log" | tail -n 1)
+          [[ "$DIGEST" == "$LATEST_DIGEST" ]]
+          {
+            printf 'Published version tag: `%s:%s`\n\n' "$IMAGE" "$TAG"
+            printf 'Image digest: `%s@%s`\n\n' "$IMAGE" "$DIGEST"
+            printf 'Deploy with `ORBI_IMAGE=%s@%s`.\n' "$IMAGE" "$DIGEST"
+          } >> "$GITHUB_STEP_SUMMARY"

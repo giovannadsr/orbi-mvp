@@ -24,12 +24,18 @@ var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddControllers();
 
-// CORS para permitir que o frontend (Live Server/GitHub Pages) consuma a API.
-// Como o MVP não usa cookies/autenticação por sessão, não habilitamos credenciais.
+var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins")
+    .GetChildren()
+    .Select(setting => setting.Value)
+    .OfType<string>()
+    .ToArray();
+if (allowedOrigins.Length == 0)
+    allowedOrigins = ["http://127.0.0.1:5500", "http://localhost:5500"];
+
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("OrbiFrontend", policy =>
-        policy.AllowAnyOrigin()
+        policy.WithOrigins(allowedOrigins)
               .AllowAnyHeader()
               .AllowAnyMethod());
 });
