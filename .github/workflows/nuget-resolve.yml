@@ -1,0 +1,85 @@
+name: Resolve Orbi NuGet dependencies
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: orbi-nuget-resolution
+  cancel-in-progress: false
+
+jobs:
+  resolve:
+    if: github.ref == 'refs/heads/main' && vars.ORBI_NUGET_RESOLUTION_ENABLED == 'approved'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment:
+      name: orbi-nuget-resolution
+      url: ${{ github.server_url }}/${{ github.repository }}/commit/${{ github.sha }}
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout reviewed default-branch commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Install exact .NET SDK
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: Verify SDK and current official NuGet signers
+        run: |
+          test "$(dotnet --version)" = "10.0.400"
+          python3 scripts/verify-nuget-policy.py NuGet.Config
+
+      - name: Resolve existing test and API dependency graph
+        run: >-
+          dotnet restore tests/Orbi.Tests/Orbi.Tests.csproj
+          --configfile NuGet.Config
+          --use-lock-file
+          --packages "$RUNNER_TEMP/orbi-nuget"
+          --no-http-cache
+
+      - name: Require lockfiles for both projects
+        run: |
+          test -s src/Orbi.Api/packages.lock.json
+          test -s tests/Orbi.Tests/packages.lock.json
+
+      - name: Verify package signatures and audit results
+        shell: bash
+        run: |
+          set -euo pipefail
+          while IFS= read -r -d '' package; do
+            dotnet nuget verify "$package" --all --configfile NuGet.Config
+          done < <(find "$RUNNER_TEMP/orbi-nuget" -type f -name '*.nupkg' -print0)
+          dotnet list tests/Orbi.Tests/Orbi.Tests.csproj package --vulnerable --include-transitive
+
+      - name: Prepare review-only lockfile artifact
+        run: |
+          mkdir -p "$RUNNER_TEMP/nuget-review/src/Orbi.Api" \
+            "$RUNNER_TEMP/nuget-review/tests/Orbi.Tests"
+          cp src/Orbi.Api/packages.lock.json \
+            "$RUNNER_TEMP/nuget-review/src/Orbi.Api/packages.lock.json"
+          cp tests/Orbi.Tests/packages.lock.json \
+            "$RUNNER_TEMP/nuget-review/tests/Orbi.Tests/packages.lock.json"
+          {
+            printf 'Reviewed source commit: %s\n' "$GITHUB_SHA"
+            sha256sum NuGet.Config global.json \
+              src/Orbi.Api/Orbi.Api.csproj \
+              tests/Orbi.Tests/Orbi.Tests.csproj \
+              src/Orbi.Api/packages.lock.json \
+              tests/Orbi.Tests/packages.lock.json
+          } > "$RUNNER_TEMP/nuget-review/review.txt"
+          cat "$RUNNER_TEMP/nuget-review/review.txt" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload lockfile candidates only
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: orbi-nuget-lockfiles-${{ github.sha }}-${{ github.run_id }}
+          path: ${{ runner.temp }}/nuget-review/
+          retention-days: 3
