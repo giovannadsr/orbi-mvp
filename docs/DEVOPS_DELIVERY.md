@@ -99,6 +99,7 @@ Risco global médio; workflows ativos e dependências externas têm gates adicio
 - O procedimento de adoção requer revisão humana explícita do commit e conferência dos bytes; isso é um gate deliberado, não um defeito técnico.
 - A Foundation está fora das raízes graváveis. Worktree separada para o consumidor não pode ser criada sem ampliar acesso; branch isolada no clone foi o fallback autorizado.
 - O grafo CodeGraph esperado não existe neste clone. Evitei gerar arquivos internos da ferramenta no repositório.
+- O quadro de tarefas funciona para andamento e bloqueios, mas o mecanismo de manifesto/handoff aceita apenas uma lista fechada de arquivos internos do kit. A tentativa de registrar arquivos Orbi retornou `invalid_selection`; sem alterar a política da Foundation, o handoff formal não pode incluir o estado do projeto. O próximo ponto está documentado neste arquivo e no board local.
 
 ## Alternativa controlada para dependências NuGet
 
