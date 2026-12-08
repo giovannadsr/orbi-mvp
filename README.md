@@ -1,179 +1,272 @@
-# Orbi — API de Aprendizagem Pessoal
+<div align="center">
+  <img src="./favicon.svg" alt="Símbolo do Orbi" width="76" />
+  <h1>Orbi</h1>
+  <p><strong>Curiosidade em movimento.</strong></p>
+  <p>Microaprendizagem, API REST e integração contínua</p>
+  <img alt="HTML, CSS e JavaScript" src="https://img.shields.io/badge/Frontend-HTML%20%7C%20CSS%20%7C%20JS-7955D9" />
+  <img alt=".NET 10" src="https://img.shields.io/badge/.NET-10-512BD4" />
+  <img alt="PostgreSQL 17" src="https://img.shields.io/badge/PostgreSQL-17-336791" />
+  <img alt="Docker" src="https://img.shields.io/badge/Docker-Compose-2496ED" />
+  <img alt="GitHub Actions" src="https://img.shields.io/badge/CI%2FCD-GitHub%20Actions-2088FF" />
+  <img alt="xUnit" src="https://img.shields.io/badge/xUnit-7%2F7%20testes%20validados-238636" />
+</div>
 
-Projeto acadêmico da disciplina Integração DevOps — CEUB.
+Projeto acadêmico de **Integração DevOps — CEUB**, evolução do MVP desenvolvido em Metodologias de Desenvolvimento de Software.
 
-**Integrantes:** Giovanna Rodrigues e Marcos Melo  
-**Tecnologias:** C#, .NET 10, ASP.NET Core Web API, Entity Framework Core, PostgreSQL, xUnit, Docker e GitHub Actions.
+**Integrantes:** Marcos de Sousa Morais de Melo e Giovanna de Sousa Rodrigues.
 
-## Objetivo
+## Sobre o produto
 
-Evoluir o Orbi, uma plataforma de aprendizagem pessoal, para uma API REST que permite cadastrar conteúdos de aprendizagem e acompanhar o progresso.
+O Orbi é uma plataforma de microaprendizagem que busca tornar o aprendizado cotidiano mais acessível. A proposta é permitir que pessoas curiosas, estudantes e outros interessados explorem assuntos variados em conteúdos curtos, no próprio ritmo.
 
-## Funcionalidades da primeira versão
+O MVP oferece catálogo por categoria, busca, interesses, acompanhamento do progresso e cadastro de novos conteúdos. A visão futura inclui criação de cursos por diferentes autores e monetização; essa última funcionalidade ainda não foi implementada.
 
-- Consultar, cadastrar, editar e excluir conteúdos.
-- Consultar o progresso dos conteúdos.
-- Marcar um conteúdo como não iniciado, em andamento ou concluído.
-- Verificar a saúde da API pelo endpoint `/health`.
+Nesta entrega, o foco é evoluir o frontend demonstrativo para uma aplicação com API REST, banco de dados persistente e um fluxo reproduzível de integração e entrega.
 
-## Estrutura
+## Arquitetura
 
-```text
-orbi/
-├── src/Orbi.Api/
-│   ├── Controllers/
-│   ├── Data/
-│   ├── Models/
-│   └── Services/
-├── tests/Orbi.Tests/
-├── .github/workflows/
-├── Dockerfile
-└── docker-compose.yml
+```mermaid
+flowchart LR
+    U["Usuário"] --> F["Frontend<br/>HTML · CSS · JavaScript"]
+    F <-->|"HTTP / JSON"| A["ASP.NET Core API<br/>C# / .NET 10"]
+    A <-->|"EF Core / Npgsql"| D[("PostgreSQL 17")]
+    A --> H["/health"]
+    F -.-> L["localStorage<br/>login demonstrativo e interesses"]
 ```
 
-A organização foi mantida intencionalmente pequena: Controllers recebem as requisições, Services aplicam regras simples, Models representam os dados e OrbiDbContext conversa com o PostgreSQL.
+API e PostgreSQL são executados em containers Docker Compose. O frontend é servido localmente e acessa a API em `http://127.0.0.1:8080`. O volume do PostgreSQL mantém os dados ao recriar containers.
+
+Quando a API não está disponível, o frontend pode apresentar os dados locais da demonstração, mas o cadastro de novos conteúdos requer o backend ativo.
+
+| Camada | Tecnologias |
+| --- | --- |
+| Frontend | HTML, CSS, JavaScript |
+| Backend | C#, .NET 10, ASP.NET Core, Swagger |
+| Persistência | Entity Framework Core, Npgsql, PostgreSQL |
+| Testes | xUnit, EF Core InMemory |
+| Infraestrutura | Docker, Docker Compose |
+| CI/CD e segurança | GitHub Actions, GHCR, NuGet Audit, CodeQL |
 
 ## Executar localmente
 
-Requisitos: .NET 10 SDK e Docker Desktop.
+**Requisitos:** Git, Docker Engine em execução com Docker Compose v2; para a interface, um servidor HTTP local (por exemplo, Live Server no VS Code, porta 5500).
 
-1. Copie `.env.example` para `.env` e altere a senha.
-2. Na pasta raiz, execute:
+A imagem abaixo foi publicada no fork e validada localmente. Não é necessário instalar o SDK .NET nem compilar a API no notebook.
 
-```bash
-docker compose up --build
+```powershell
+git clone https://github.com/marcos314159/orbi-mvp.git
+cd orbi-mvp
+Copy-Item .env.example .env
 ```
 
-3. A API ficará disponível em `http://localhost:8080`.
-4. Verifique `http://localhost:8080/health`.
+Edite o arquivo `.env` local, substituindo a senha de exemplo por uma senha exclusiva do ambiente de demonstração. Defina `ORBI_IMAGE` com a referência imutável da versão validada:
 
-O Swagger é habilitado no ambiente Development. Para abrir a interface Swagger localmente, execute a API pelo perfil Development com `dotnet run` e consulte `/swagger`.
+```dotenv
+POSTGRES_PASSWORD=troque_esta_senha
+ORBI_IMAGE=ghcr.io/marcos314159/orbi-mvp/orbi-api@sha256:0591c4d3e30a1d5cfa0ec2d3d0d3ea41480ba6bd57303d67936a334900d8384b
+```
 
-## Endpoints
+Não versione `.env`. Se estiver reutilizando um volume já inicializado, mantenha a senha correspondente ao banco existente.
 
-| Método | Endpoint | Descrição |
-|---|---|---|
-| GET | `/api/courses` | Lista conteúdos |
-| GET | `/api/courses/{id}` | Consulta um conteúdo |
-| POST | `/api/courses` | Cadastra conteúdo |
-| PUT | `/api/courses/{id}` | Atualiza conteúdo |
-| DELETE | `/api/courses/{id}` | Exclui conteúdo |
-| GET | `/api/progress` | Lista progresso |
-| PUT | `/api/progress` | Atualiza progresso |
-| GET | `/health` | Verifica a saúde da API |
+```powershell
+docker compose pull
+docker compose up -d --no-build --wait
+docker compose ps
+Invoke-RestMethod http://localhost:8080/health
+```
 
-Exemplo de cadastro:
+| Serviço | Endereço |
+| --- | --- |
+| Frontend (Live Server) | http://127.0.0.1:5500 |
+| API | http://127.0.0.1:8080 |
+| Swagger | http://127.0.0.1:8080/swagger |
+| Health check | http://127.0.0.1:8080/health |
+
+Abra `index.html` pelo Live Server na porta 5500, faça login demonstrativo e acesse **Explorar conteúdos → Cadastrar conteúdo**. Os cursos cadastrados são enviados à API e armazenados no PostgreSQL. A lista também pode ser consultada pelo Swagger ou por `GET /api/courses`.
+
+Para encerrar os serviços sem excluir os dados:
+
+```powershell
+docker compose down
+```
+
+> O ambiente é exclusivamente local, com Swagger em Development, porta da API vinculada a 127.0.0.1 e CORS limitado às origens locais da porta 5500. Use apenas dados sintéticos. Não exponha a API sem autenticação em rede pública. O download da imagem publicada foi confirmado sem login no ambiente de demonstração.
+
+## API REST
+
+| Método | Endpoint | Finalidade |
+| --- | --- | --- |
+| GET | `/api/courses` | Listar cursos |
+| GET | `/api/courses/{id}` | Consultar curso |
+| POST | `/api/courses` | Cadastrar curso |
+| PUT | `/api/courses/{id}` | Editar curso |
+| DELETE | `/api/courses/{id}` | Excluir curso |
+| GET | `/api/progress` | Consultar progresso |
+| PUT | `/api/progress` | Atualizar progresso |
+| GET | `/health` | Verificar prontidão da API e banco |
+
+Exemplo de cadastro (JSON para o Swagger):
 
 ```json
 {
-  "title": "Introdução ao C#",
-  "description": "Conceitos básicos da linguagem",
-  "category": "Programação",
+  "title": "Introdução ao DevOps",
+  "description": "Fundamentos de integração e entrega contínua.",
+  "category": "Tecnologia",
   "durationMinutes": 30,
   "isPublished": true
 }
 ```
 
-Exemplo de atualização de progresso:
+Exemplo de atualização do progresso:
 
 ```json
 {
-  "courseId": "COLE-AQUI-O-ID-DO-CONTEUDO",
-  "status": "InProgress"
+  "courseId": "COLE-O-ID-DO-CURSO",
+  "status": 1
 }
 ```
 
-## Testes
+Status aceitos: 0 (não iniciado), 1 (em andamento) e 2 (concluído). Valores numéricos inválidos retornam HTTP 400.
 
-Execute:
+## Integração e entrega contínua
 
-```bash
-dotnet test tests/Orbi.Tests/Orbi.Tests.csproj
+```mermaid
+flowchart TD
+    G["Push em main / PR interno para main"] --> E["Gates de execução"]
+    E --> R["SDK fixo · restore travado · assinaturas · auditoria"]
+    R --> B["Build"]
+    B --> T{"Testes xUnit"}
+    T -->|Falha| F["CI vermelho · relatório TRX<br/>sem artefato de entrega"]
+    T -->|Sucesso| A["Artefato da API · imagem Docker"]
+    R --> Q["CodeQL · análise C#"]
+    M["Dispatch manual em main"] --> P["Build e testes da versão"]
+    P --> V["Artefato da imagem verificado por SHA-256"]
+    V --> H["Aprovação de publicação"]
+    H --> C["GHCR · versão e digest"]
+    C --> D["Deploy local · Docker Compose"]
 ```
 
-A suíte inicial contém seis testes de regras de negócio do cadastro, consulta, atualização e exclusão de conteúdos.
+| Workflow | Gatilho e função |
+| --- | --- |
+| `nuget-resolve.yml` | Manual em main: gera candidatos a lockfiles, sem build/test |
+| `ci.yml` | Push em main, PR interno para main ou manual em main: restore, build, testes e artefato |
+| `codeql.yml` | Mesmos gatilhos de CI: build manual C# e análise estática |
+| `publish.yml` | Push/PR interno: valida e constrói imagem como artefato; dispatch manual em main: permite publicação após os gates |
+| `pages.yml` | Manual em main: publicação do frontend estático, com variável de habilitação |
 
-## CI, artefato e segurança
+A execução é disparada automaticamente pelos eventos configurados, mas os jobs protegidos aguardam aprovação humana. PRs de forks externos não executam os jobs protegidos. Jobs ignorados não comprovam sucesso de testes.
 
-O workflow `ci.yml` é executado em push e pull request. Ele restaura dependências, compila, executa testes, publica o resultado da aplicação como artefato e constrói uma imagem Docker.
+### Estratégia Git
 
-O workflow `codeql.yml` executa análise estática de segurança no código C#.
+Adotamos GitHub Flow: issues, branches de trabalho, commits identificáveis, Pull Requests, revisão e integração em main. O fork foi utilizado como ambiente de validação, preservando o repositório original para a revisão dos integrantes.
 
-O workflow `publish.yml` publica a imagem no GitHub Container Registry quando uma tag `v*` é enviada. A autenticação utiliza o `GITHUB_TOKEN` fornecido pelo GitHub Actions; não coloque tokens no código.
+### Testes e regressão
 
-## Entrega e rollback
+A suíte possui sete testes automatizados de regras de negócio de cursos e progresso. O teste de regressão verifica a rejeição de um status inválido.
 
-A implantação demonstrável pode ser feita localmente com Docker Compose. Para gerar uma versão:
+| Execução | Aprovados | Falhas | Resultado |
+| --- | ---: | ---: | --- |
+| Antes da correção | 6 | 1 | CI falhou no teste esperado |
+| Após a correção | 7 | 0 | CI passou e gerou artefatos |
 
-```bash
-git tag v1.0.0
-git push origin v1.0.0
+O teste detectou que a implementação aceitava um enum inválido sem lançar a exceção esperada. A correção valida o valor e converte a exceção em HTTP 400 no controller. O build Docker também foi impedido pela falha do teste; após a correção, a imagem foi gerada.
+
+A suíte é executada nos runners hospedados do GitHub. Não execute restore, build ou testes locais sem autorização específica conforme a política adotada para o projeto. O provedor InMemory valida regras de negócio, mas não substitui um teste de integração real com PostgreSQL.
+
+## DevSecOps
+
+- SDK 10.0.400 fixado; versões e hashes registrados nos lockfiles NuGet.
+- Fonte de pacotes restrita a NuGet.org na configuração do cliente; signers conferidos antes da restauração.
+- Restore em modo travado, verificação de assinaturas e auditoria de dependências diretas e transitivas.
+- Runners efêmeros hospedados, sem cache compartilhado, checkout sem persistência de credenciais e permissões por job.
+- Análise estática C# com CodeQL; publicação GHCR separada da construção da imagem, com permissão de escrita somente no job de publicação.
+- Senha do banco externa ao código, `.env` ignorado pelo Git, exposição local e CORS restrito.
+
+A auditoria executada não reportou vulnerabilidades conhecidas na árvore examinada naquele momento. CodeQL concluiu a análise; isso não equivale a garantir ausência de vulnerabilidades. Assinaturas e hashes verificam integridade/procedência, não a benignidade de código; os runners padrão não restringem todo o tráfego de saída.
+
+## Observabilidade e recuperação
+
+O endpoint `/health` verifica a conexão real com o PostgreSQL e registra indisponibilidade nos logs da API. O Docker utiliza o health check para sinalizar a saúde do container.
+
+Demonstração validada:
+
+```powershell
+docker compose stop database
+curl.exe -i http://localhost:8080/health
+docker compose logs --tail 30 api
+docker compose start --wait database
+curl.exe -i http://localhost:8080/health
 ```
 
-A imagem publicada recebe a tag da versão. Para voltar, execute a imagem de uma tag anterior, por exemplo `v1.0.0`, em vez da mais recente. Em ambiente local, `docker compose down` e a execução da versão anterior permitem demonstrar a reversão.
+| Estado | Resposta observada |
+| --- | --- |
+| API e banco disponíveis | HTTP 200 — Healthy |
+| Banco parado | HTTP 503 — Unhealthy |
+| Banco restaurado | HTTP 200 — Healthy, sem reiniciar a API |
 
-## Estratégia Git
+O status do container pode demorar até o próximo health check para refletir a falha. O endpoint responde diretamente ao estado da conexão.
 
-Utilizar GitHub Flow:
+## Entrega, atualização e rollback
 
-1. Criar uma Issue para cada tarefa.
-2. Criar uma branch `feature/nome-da-tarefa` ou `fix/nome-da-correcao`.
-3. Fazer commits pequenos com mensagens claras.
-4. Abrir Pull Request para `main`.
-5. O outro integrante revisa e executa os testes.
-6. Integrar somente após aprovação e CI verde.
+A publicação utiliza o workflow **Build and publish Orbi image**, acionado manualmente em main com uma versão como `v1.0.0` e os gates de execução e publicação habilitados.
 
-Cada integrante deve produzir evidências reais de sua participação: commits, branches, revisões e Pull Requests.
+O job de construção valida os testes e gera a imagem; o job de publicação verifica o hash do artefato do mesmo run, publica as tags de versão e latest no GHCR e registra o digest do manifesto.
 
-## Demonstração de falha real no CI
+**Versão publicada e implantada:** `v1.0.0`.
 
-Para registrar a evidência exigida pelo trabalho, em uma branch temporária altere uma expectativa de um teste para um valor incorreto. Abra um Pull Request e confirme que o job de testes falha. Depois, corrija a expectativa, envie novo commit e mostre a execução verde.
+Para atualizar ou reverter, altere `ORBI_IMAGE` no `.env` para o digest da versão desejada e execute:
 
-Não mantenha a alteração proposital no código final. A falha deve ser verdadeira, controlada e explicada na apresentação.
+```powershell
+docker compose pull api
+docker compose up -d --no-build --no-deps --wait api
+curl.exe -i http://localhost:8080/health
+```
 
-## Observações
+O volume do banco é preservado. Não utilize `docker compose down -v` para atualização ou rollback. Tags são referências mutáveis; prefira digests. Mudanças incompatíveis de esquema precisam de planejamento e backup.
 
-Este é um MVP acadêmico. O login demonstrativo do front-end antigo não deve ser tratado como autenticação real. A primeira versão da API não implementa cadastro de usuários, JWT ou dados pessoais. O banco é inicializado com `EnsureCreated` para facilitar a demonstração; em uma evolução posterior, adote migrations do Entity Framework Core.
+O procedimento de rollback está documentado; não foi realizada uma troca entre duas versões publicadas na demonstração validada.
 
-Nunca envie `.env`, senhas, tokens ou dados reais para o GitHub.
+## Evidências da entrega
 
+As execuções e a publicação abaixo foram realizadas no fork, não no repositório original.
 
-## Integração do frontend com a API
+| Evidência | Resultado |
+| --- | --- |
+| [Resolução NuGet](https://github.com/marcos314159/orbi-mvp/actions/runs/47735216737) | Lockfiles gerados, assinaturas e auditoria aprovadas |
+| [CI vermelho](https://github.com/marcos314159/orbi-mvp/actions/runs/47741923879) | 6 aprovados, 1 falha de regressão |
+| [CI verde](https://github.com/marcos314159/orbi-mvp/actions/runs/47742651636) | 7/7 aprovados |
+| [Artefato da API](https://github.com/marcos314159/orbi-mvp/actions/runs/47742651636/artifacts/16026766743) | Publicação .NET gerada pelo CI |
+| [CodeQL](https://github.com/marcos314159/orbi-mvp/actions/runs/47742651647) | Análise C# concluída |
+| [Build Docker](https://github.com/marcos314159/orbi-mvp/actions/runs/47742651643) | Imagem construída e armazenada como artefato |
+| [CI da main após merge](https://github.com/marcos314159/orbi-mvp/actions/runs/47761195936) | Sucesso |
+| [Publicação no GHCR](https://github.com/marcos314159/orbi-mvp/actions/runs/47761937515) | v1.0.0 e latest com digest idêntico |
+| [PR #1 — Bootstrap](https://github.com/marcos314159/orbi-mvp/pull/1) | Resolução hospedada |
+| [PR #2 — Integração](https://github.com/marcos314159/orbi-mvp/pull/2) | Lockfiles e workflows |
+| [PR #3 — Regressão e correção](https://github.com/marcos314159/orbi-mvp/pull/3) | Validação e integração |
 
-O `app.js` consome os endpoints da API em `http://localhost:8080`:
+Os artefatos temporários do Actions possuem prazo de retenção. A imagem versionada no GHCR é o artefato utilizado para implantação.
 
-- `GET /api/courses`: carrega o catálogo.
-- `POST /api/courses`: cadastra na API os conteúdos de demonstração que ainda não existem no banco e novos conteúdos enviados pelo formulário do catálogo.
-- `GET /api/progress`: consulta o progresso salvo.
-- `PUT /api/progress`: atualiza o progresso de um curso.
+## Configuração dos workflows em outro repositório
 
-Na primeira entrada, o frontend sincroniza os cursos de demonstração com o PostgreSQL. Cursos adicionados pela API (por exemplo, pelo Swagger) também aparecem no catálogo. A tela “Explorar conteúdos” inclui o formulário “Cadastrar conteúdo”, que envia novos cursos ao PostgreSQL.
+As configurações remotas de Actions, variáveis, ambientes e permissões não acompanham um merge ou fork. Antes de ativar os jobs no repositório original, os responsáveis devem revisar a política e configurar os gates descritos no [guia técnico](docs/DEVOPS_DELIVERY.md).
 
-### Executar localmente
+## Estrutura e limitações
 
-1. Inicie os containers na pasta do projeto:
+```text
+├── index.html / app.js / styles.css
+├── src/Orbi.Api/        # Controllers, Services, Models, Data
+├── tests/Orbi.Tests/    # Testes automatizados
+├── .github/workflows/   # CI, segurança e entrega
+├── docs/                # Guia técnico e revisão de dependências
+├── NuGet.Config / global.json
+├── Dockerfile / docker-compose.yml
+└── .env.example
+```
 
-   ```powershell
-   docker compose up -d --build
-   ```
+- Login e interesses permanecem no localStorage; não há autenticação real na API.
+- Progresso associado ao curso, sem identificação de usuário; portanto, compartilhado entre contas.
+- Banco inicializado com EnsureCreated; migrations são uma evolução necessária para produção.
+- GitHub Pages hospeda o frontend estático, não a API; uma publicação real do backend exige HTTPS, autenticação e configuração de CORS adequada.
+- Monetização e demais funcionalidades futuras não foram implementadas.
 
-2. Confirme se API e banco estão ativos:
-
-   ```powershell
-   docker compose ps
-   ```
-
-3. Abra o projeto no VS Code e inicie `index.html` com a extensão **Live Server** (normalmente em `http://127.0.0.1:5500`).
-
-4. Acesse o frontend pelo endereço do Live Server. A API fica em `http://localhost:8080` e o Swagger em `http://localhost:8080/swagger`.
-
-### Publicação
-
-O endereço da API está centralizado no início de `app.js`, na constante `API_BASE_URL`. Para publicar o frontend no GitHub Pages, primeiro publique a API em um serviço com HTTPS e substitua `http://localhost:8080` pelo endereço público HTTPS. O endereço local só funciona na máquina em que a API está executando.
-
-### Limitações conhecidas do MVP
-
-- O login e os interesses continuam armazenados no `localStorage`; ainda não existe autenticação de usuários no backend.
-- O progresso é armazenado pela API associado ao curso, sem identificação de usuário. Portanto, nesta versão, o progresso é compartilhado entre contas.
-- O status de progresso possui três estados na API: não iniciado, em andamento e concluído. A interface representa “em andamento” como 50%.
-- O CORS está aberto para facilitar a demonstração acadêmica. Antes de uma publicação real, restrinja as origens aos domínios oficiais do frontend.
+[Guia técnico de entrega e configuração](docs/DEVOPS_DELIVERY.md) · [Revisão das dependências](docs/DEPENDENCY_REVIEW.md)

@@ -17,7 +17,14 @@ public class ProgressController(ProgressService service) : ControllerBase
     [HttpPut]
     public async Task<IActionResult> Update(UpdateProgressRequest request)
     {
-        var result = await service.UpdateAsync(request.CourseId, request.Status);
-        return result is null ? NotFound(new { message = "Conteúdo não encontrado." }) : Ok(result);
+        try
+        {
+            var result = await service.UpdateAsync(request.CourseId, request.Status);
+            return result is null ? NotFound(new { message = "Conteúdo não encontrado." }) : Ok(result);
+        }
+        catch (ArgumentOutOfRangeException)
+        {
+            return BadRequest(new { message = "Status de progresso inválido." });
+        }
     }
 }

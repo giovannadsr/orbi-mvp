@@ -2,9 +2,6 @@
 name: Publicar Orbi no GitHub Pages
 
 on:
-  push:
-    branches:
-      - main
   workflow_dispatch:
 
 permissions:
@@ -18,6 +15,7 @@ concurrency:
 
 jobs:
   deploy:
+    if: github.ref == 'refs/heads/main' && vars.ORBI_PAGES_DEPLOYMENT_ENABLED == 'approved'
     runs-on: ubuntu-latest
 
     environment:
